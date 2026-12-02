@@ -663,3 +663,6 @@ body { position: relative; }
   .menu__plate { width: min(70%, 290px); }
   .menu__feature-name { font-size: clamp(1.5rem, 7vw, 2rem); }
 }
+
+/* Text for screen readers and search engines only (used in the hero heading) */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
