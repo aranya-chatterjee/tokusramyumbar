@@ -19,6 +19,15 @@ Rules (hours, seats per slot, biggest group, how far ahead, number of tables) li
 - Dishes, categories and prices live in `worker/menu.js`. Prices are worked out on the server, so a guest can't change them.
 - New orders go to the staff Telegram group once Telegram is set up.
 
+## Inventory
+
+- The Inventory tab on `/staff/` lists stock items (name, unit, how many are in stock). Staff can add, edit and delete items, set counts, tap −1 / +1, or Restock to add a delivery.
+- Each stock item can be linked to the dishes that use it, with how much one plate takes (for example 1 packet, or 0.1 kg of paneer). The first time, "Make one stock item per dish" creates one item per dish, linked at 1 per plate.
+- Every table order takes its dishes' stock off straight away. Cancelling an order puts that stock back; reopening a cancelled order takes it again.
+- When a linked item can't cover one more plate, the dish shows as sold out on the order page and on the website's menu, and guests can't order it. Guests can't order more plates than the stock covers. Dishes with no links work as before.
+- When an item is at or below its warning level, every staff tab shows "hey! we running out of [item]". The default level is `lowStockAt` in `worker/config.js` (5); each item can set its own on the Inventory tab.
+- Stock counts are never shown to guests, only sold out or not.
+
 After pulling these changes into a site that is already live, run the database setup once more (it only adds the new tables) and deploy:
 
 ```

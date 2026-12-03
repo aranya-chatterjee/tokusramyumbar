@@ -371,5 +371,23 @@
   const replay = document.getElementById('replayIntro');
   if (replay) replay.addEventListener('click', () => { if (window.tokusIntro) { window.scrollTo(0, 0); window.tokusIntro(); } });
 
+  // Menu: mark dishes that are sold out right now (switched off by staff or out of stock), matched by name
+  const markSoldOut = () => fetch('/api/menu').then((r) => (r.ok ? r.json() : null)).then((data) => {
+    if (!data || !data.items) return;
+    const out = new Set(data.items.filter((m) => m.soldOut).map((m) => m.name.trim().toLowerCase()));
+    document.querySelectorAll('.dish').forEach((dish) => {
+      const name = dish.querySelector('h3');
+      const p = dish.querySelector('.dish__body p');
+      if (!name || !p) return;
+      const isOut = out.has(name.textContent.trim().toLowerCase());
+      dish.classList.toggle('is-soldout', isOut);
+      let tag = p.querySelector('.dish__out');
+      if (isOut && !tag) { tag = document.createElement('span'); tag.className = 'dish__out'; tag.textContent = 'Sold out'; p.append(' ', tag); }
+      if (!isOut && tag) { tag.previousSibling?.nodeType === 3 && tag.previousSibling.remove(); tag.remove(); }
+    });
+  }).catch(() => {});
+  markSoldOut();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) markSoldOut(); });
+
   document.getElementById('year').textContent = new Date().getFullYear();
 })();

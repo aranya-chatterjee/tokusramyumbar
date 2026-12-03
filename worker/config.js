@@ -15,6 +15,9 @@ export const CONFIG = {
   maxPerItem: 20,          // most of one dish in a single order
   maxItemsPerOrder: 40,    // most dishes in a single order
   gstPercent: 5,           // added on top of the bill total (menu prices are before GST)
+
+  // Inventory
+  lowStockAt: 5,           // staff page warns when a stock item is at or below this (each item can set its own)
 };
 
 export const TZ_OFFSET_MIN = 330; // India Standard Time, UTC+5:30, no DST

@@ -2,6 +2,7 @@
 import { CONFIG, nowLocal } from './config.js';
 import { CATEGORIES, MENU, MENU_BY_ID } from './menu.js';
 import { json, fail, isDate, clean, newCode, readBody } from './util.js';
+import { loadStock, stockOutIds, stockProblem, needsFor, orderStockStatements, statusStockStatements, lowStock, ENOUGH_STOCK, stockReady } from './inventory.js';
 
 const STATUSES = ['new', 'preparing', 'served', 'paid', 'cancelled'];
 const tableNames = () => Array.from({ length: CONFIG.tables }, (_, i) => String(i + 1));
@@ -37,14 +38,20 @@ async function soldOutIds(env) {
   return new Set(results.map((r) => r.item_id));
 }
 
+// Sold out = switched off by staff on the Menu tab, or out of stock on the Inventory tab
+async function unavailable(env) {
+  const [off, stock] = await Promise.all([soldOutIds(env), loadStock(env)]);
+  return { off, stock, out: stockOutIds(stock) };
+}
+
 export async function getMenu(env) {
-  const off = await soldOutIds(env);
+  const { off, out } = await unavailable(env);
   return json({
     ok: true,
     tables: CONFIG.tables,
     gstPercent: CONFIG.gstPercent,
     categories: CATEGORIES,
-    items: MENU.map((m) => ({ ...m, soldOut: off.has(m.id) })),
+    items: MENU.map((m) => ({ ...m, soldOut: off.has(m.id) || out.has(m.id) })),
   });
 }
 
@@ -58,7 +65,7 @@ async function readOrder(env, body) {
   if (env.TABLE_SECRET && String(body.key || '') !== (await tableKey(env, table))) {
     return { error: fail('table_key', 'Please scan the QR code on your table to order. If it still does not work, ask a staff member.', 403) };
   }
-  const off = await soldOutIds(env);
+  const { off, stock } = await unavailable(env);
   const qty = new Map();
   for (const line of Array.isArray(body.items) ? body.items : []) {
     const item = MENU_BY_ID[line && line.id];
@@ -76,7 +83,11 @@ async function readOrder(env, body) {
   if (lines.reduce((s, l) => s + l.qty, 0) > CONFIG.maxItemsPerOrder) {
     return { error: fail('items', `That is a big order. Please ask a staff member to take orders over ${CONFIG.maxItemsPerOrder} dishes.`) };
   }
+  const short = stockProblem(stock, lines);
+  if (short) return { error: short };
   return {
+    stock,
+    need: needsFor(stock, lines),
     order: {
       table,
       name: clean(body.name, 40),
@@ -92,20 +103,33 @@ async function readOrder(env, body) {
 export async function placeOrder(env, request) {
   const body = await readBody(request);
   if (body && body.website) return { response: json({ ok: true, code: 'OD-THANKS' }) }; // honeypot: a bot
-  const { order, error } = await readOrder(env, body);
+  const { order, error, stock, need } = await readOrder(env, body);
   if (error) return { response: error };
+  const takesStock = stock.ready && Object.keys(need).length > 0;
   const day = nowLocal().date;
   for (let attempt = 0; attempt < 3; attempt++) {
     order.code = newCode('OD-', 6);
     try {
       // One batch runs as one transaction: the order and its dishes are saved together or not at all
-      await env.DB.batch([
-        env.DB.prepare('INSERT INTO orders (code, day, table_no, name, note, source, total) VALUES (?, ?, ?, ?, ?, ?, ?)')
-          .bind(order.code, day, order.table, order.name, order.note, order.source, order.total),
+      // When the order uses stock, the order row is only written if the stock still covers it at that moment,
+      // and everything after it (dishes, stock taken) only runs if the order row exists.
+      const insert = takesStock
+        ? env.DB.prepare(`INSERT INTO orders (code, day, table_no, name, note, source, total) SELECT ?2, ?3, ?4, ?5, ?6, ?7, ?8 WHERE ${ENOUGH_STOCK}`)
+          .bind(JSON.stringify(need), order.code, day, order.table, order.name, order.note, order.source, order.total)
+        : env.DB.prepare('INSERT INTO orders (code, day, table_no, name, note, source, total) VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .bind(order.code, day, order.table, order.name, order.note, order.source, order.total);
+      const [saved] = await env.DB.batch([
+        insert,
         ...order.lines.map((l) => env.DB.prepare(
           'INSERT INTO order_items (order_id, item_id, name, price, qty) SELECT id, ?, ?, ?, ? FROM orders WHERE code = ?'
         ).bind(l.id, l.name, l.price, l.qty, order.code)),
+        ...(takesStock ? orderStockStatements(env, order.code, need) : []),
       ]);
+      if (!saved.meta.changes) {
+        // Someone else's order took the last of something between our check and the save
+        const again = stockProblem(await loadStock(env), order.lines);
+        return { response: again || fail('short', 'Sorry, something in your order just ran out. Refresh the menu and send again.', 409) };
+      }
       return { order, response: json({ ok: true, code: order.code, table: order.table, total: order.total, items: order.lines }, 201) };
     } catch (e) {
       if (!String(e).includes('UNIQUE')) throw e;
@@ -143,12 +167,13 @@ export async function staffOrders(env, url) {
     'SELECT id, code, table_no, name, note, source, status, total, created_at, updated_at FROM orders WHERE day = ? ORDER BY id'
   ).bind(day).all();
   const items = await itemsFor(env, results.map((r) => r.id));
-  const off = await soldOutIds(env);
+  const { off, stock, out } = await unavailable(env);
   return json({
     ok: true,
     date: day,
     orders: results.map((r) => ({ ...r, items: items[r.id] || [] })),
-    menu: MENU.map((m) => ({ id: m.id, cat: m.cat, name: m.name, price: m.price, soldOut: off.has(m.id) })),
+    menu: MENU.map((m) => ({ id: m.id, cat: m.cat, name: m.name, price: m.price, soldOut: off.has(m.id), stockOut: out.has(m.id) })),
+    lowStock: lowStock(stock),
     categories: CATEGORIES,
     tables: tableNames(),
     gstPercent: CONFIG.gstPercent,
@@ -160,9 +185,11 @@ export async function setOrderStatus(env, request) {
   if (!body || !STATUSES.includes(body.status)) return fail('status', 'Unknown status.');
   if (!Number.isInteger(+body.id)) return fail('missing', 'No such order.', 404);
   const from = Object.keys(NEXT).filter((s) => NEXT[s].includes(body.status));
-  const res = await env.DB.prepare(
+  const update = env.DB.prepare(
     `UPDATE orders SET status = ?, updated_at = datetime('now') WHERE id = ? AND status IN (${from.map(() => '?').join(',')})`
-  ).bind(body.status, +body.id, ...from).run();
+  ).bind(body.status, +body.id, ...from);
+  // A cancel puts the order's stock back; reopening a cancelled order takes it again. Same transaction as the status change.
+  const [res] = await env.DB.batch([update, ...((await stockReady(env)) ? statusStockStatements(env, +body.id) : [])]);
   if (res.meta.changes) return json({ ok: true });
   const o = await env.DB.prepare('SELECT status FROM orders WHERE id = ?').bind(+body.id).first();
   return o ? fail('status', `This order is already ${o.status}. Refresh to see the latest.`, 409) : fail('missing', 'No such order.', 404);
