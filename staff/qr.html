@@ -36,7 +36,7 @@
     <span id="msg" class="warn"></span>
   </div>
   <div class="note" id="ready" hidden>
-    <span>Print this page and put each card on its table. Guests scan it to order. Reprint all cards if TABLE_SECRET changes: old cards stop working.</span>
+    <span>Print this page and put each card on its table. Guests scan it to order, and the order page locks to that table. Each card has a key for its own table, so a guest can't change the table number. Older cards without a key no longer open a table: print these and swap them in.</span>
     <button type="button" onclick="print()">Print</button>
   </div>
   <div class="sheet" id="sheet"></div>
@@ -50,7 +50,6 @@
       if (!data.ok) { $('msg').textContent = res.status === 401 ? 'That PIN did not work.' : (data.message || 'Could not load the tables.'); return; }
       try { sessionStorage.setItem('tokusPin', pin); } catch {}
       $('login').hidden = true; $('ready').hidden = false;
-      if (!data.keyed) $('ready').querySelector('span').textContent = 'Print this page and put each card on its table. Guests scan it to order. These cards never need replacing.';
       $('sheet').replaceChildren();
       for (const { table, path } of data.tables) {
         const card = document.createElement('div'); card.className = 'card';

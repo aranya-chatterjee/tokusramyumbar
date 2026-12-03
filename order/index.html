@@ -30,10 +30,13 @@
     .top__row { display: flex; align-items: center; gap: 12px; max-width: 760px; margin: 0 auto; }
     .top img { width: 40px; height: 40px; border-radius: 50%; }
     .top h1 { margin: 0; flex: 1; font: 900 1.45rem/1 var(--f-display); text-transform: uppercase; letter-spacing: .02em; }
-    .table-chip { display: flex; align-items: center; gap: 6px; background: var(--crimson); color: #fff; border: 0; border-radius: 999px; padding: 7px 14px; font-weight: 600; }
-    .table-chip select { background: transparent; border: 0; color: #fff; font-weight: 600; padding: 0; }
-    .table-chip select option { color: var(--ink); }
-    .table-chip select:disabled { opacity: 1; -webkit-appearance: none; appearance: none; }
+    .table-chip { display: flex; align-items: center; gap: 6px; background: var(--crimson); color: #fff; border-radius: 999px; padding: 7px 14px; font-weight: 600; white-space: nowrap; }
+    .table-chip.none { background: rgba(251,238,228,.16); }
+    .where { display: flex; align-items: center; gap: 12px; margin: 14px 0 4px; padding: 12px 14px; border-radius: 14px; background: #fff; border: 2px solid var(--crimson); }
+    .where b { font: 900 1.6rem/1 var(--f-display); color: var(--crimson); white-space: nowrap; }
+    .where p { margin: 0; font-size: .95rem; }
+    .where.none { border-color: var(--ink); flex-direction: column; align-items: flex-start; gap: 6px; }
+    .where.none b { color: var(--ink); font-size: 1.15rem; white-space: normal; }
     .tabs { display: flex; gap: 6px; overflow-x: auto; max-width: 760px; margin: 10px auto 0; padding-bottom: 10px; scrollbar-width: none; }
     .tabs::-webkit-scrollbar { display: none; }
     .tabs a { flex: none; padding: 7px 14px; border-radius: 999px; color: var(--cream); text-decoration: none; border: 1px solid rgba(251,238,228,.25); font-weight: 600; font-size: .92rem; }
@@ -100,12 +103,13 @@
     <div class="top__row">
       <img src="/img/brand/logo-104.png" alt="">
       <h1>Order</h1>
-      <label class="table-chip">Table <select id="table" aria-label="Your table number"></select></label>
+      <span class="table-chip none" id="tableChip" aria-live="polite">Table …</span>
     </div>
     <nav class="tabs" id="tabs" aria-label="Menu sections"></nav>
   </header>
 
   <main>
+    <div class="where" id="where" hidden></div>
     <p class="hello" id="hello">Pick your dishes and send the order. We bring it to your table, and you pay at the counter when you're done. Menu prices are before 5% GST, which is added to the bill.</p>
     <section class="mine" id="mine" aria-label="Your orders" hidden></section>
     <div id="menu"><p class="msg">Loading the menu...</p></div>
@@ -139,24 +143,49 @@
     let menu = { items: [], categories: [], tables: 12 }, byId = {};
     const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 
-    // Table from the QR link (?table=5), remembered for the visit
+    // The table comes only from the QR card (?table=5&k=...). The key is signed for that one table,
+    // so changing the number in the link is turned down. Remembered for the visit, and a new scan replaces it.
     const params = new URLSearchParams(location.search);
-    let table = params.get('table') || store.get('tokusTable', '');
-    // The key printed in the table's QR link; it has to match the table, so a new QR scan replaces it
-    let key = params.get('table') ? params.get('k') || '' : store.get('tokusKey', '');
+    const fromLink = params.has('table');
+    let table = fromLink ? params.get('table') || '' : store.get('tokusTable', '');
+    let key = fromLink ? params.get('k') || '' : store.get('tokusKey', '');
+    let tableOk = false; // set once the server confirms the table and key
 
     function el(tag, props = {}, ...kids) { const n = document.createElement(tag); Object.assign(n, props); n.append(...kids); return n; }
 
-    function fillTables() {
-      const sel = $('table');
-      sel.replaceChildren(el('option', { value: '', textContent: '?' }), ...Array.from({ length: menu.tables }, (_, i) => el('option', { value: String(i + 1), textContent: String(i + 1) })));
-      sel.value = table;
-      sel.disabled = !!(key && table); // the QR card fixed the table
-      sel.onchange = () => { table = sel.value; store.set('tokusTable', table); renderMine(); };
+    // Shows which table this phone is ordering for. Guests can't change it here: only a QR scan sets it.
+    function showTable() {
+      const chip = $('tableChip'), where = $('where');
+      where.hidden = false;
+      if (tableOk) {
+        chip.textContent = 'Table ' + table; chip.className = 'table-chip';
+        where.className = 'where';
+        where.replaceChildren(el('b', { textContent: 'Table ' + table }),
+          el('p', { textContent: `You're ordering from Table ${table}. Your food comes to this table. Sitting somewhere else? Scan the QR code on that table.` }));
+      } else {
+        chip.textContent = 'No table'; chip.className = 'table-chip none';
+        where.className = 'where none';
+        where.replaceChildren(el('b', { textContent: 'Scan the QR code on your table to order' }),
+          el('p', { textContent: "You can look through the menu here. To send an order, scan the QR card on your table with your phone camera, or ask a staff member." }));
+      }
+    }
+
+    async function checkTable() {
+      if (!table || !key) { tableOk = false; return; }
+      try {
+        const res = await fetch(`${API}/table?table=${encodeURIComponent(table)}&k=${encodeURIComponent(key)}`);
+        const data = await res.json().catch(() => ({}));
+        tableOk = !!(res.ok && data.ok);
+        if (!tableOk && res.status === 403) { table = ''; key = ''; }
+      } catch {
+        tableOk = true; // offline for a moment: keep the scanned table, the server checks it again on send
+      }
+      store.set('tokusTable', table); store.set('tokusKey', key);
     }
 
     function control(item) {
       if (item.soldOut) return el('span', { className: 'soldout', textContent: 'Sold out' });
+      if (!tableOk) return el('span');
       const n = cart.get(item.id) || 0;
       if (!n) return el('button', { type: 'button', className: 'add', textContent: 'Add', onclick: () => change(item.id, 1), ariaLabel: `Add ${item.name}` });
       return el('span', { className: 'step' },
@@ -226,7 +255,7 @@
     $('cartForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const msg = $('sendMsg');
-      if (!table) { msg.textContent = 'Pick your table number at the top first. It is on the card on your table.'; msg.className = 'msg err'; $('table').focus(); return; }
+      if (!tableOk) { msg.textContent = 'Please scan the QR code on your table to order.'; msg.className = 'msg err'; return; }
       $('send').disabled = true; msg.className = 'msg'; msg.textContent = 'Sending...';
       try {
         const res = await fetch(API + '/order', { method: 'POST', headers: { 'content-type': 'application/json' },
@@ -244,8 +273,7 @@
         msg.textContent = data.message || 'That did not go through. Please try again, or tell a staff member.'; msg.className = 'msg err';
         if (data.error === 'sold_out') { (data.soldOut || []).forEach((id) => cart.delete(id)); await loadMenu(); }
         if (data.error === 'short') await loadMenu();
-        if (data.error === 'table') $('table').focus();
-        if (data.error === 'table_key') { key = ''; store.set('tokusKey', ''); }
+        if (data.error === 'table_key') { table = ''; key = ''; tableOk = false; store.set('tokusTable', ''); store.set('tokusKey', ''); cart.clear(); renderMenu(); renderCart(); showTable(); }
       } catch {
         msg.textContent = 'No connection. Check your internet and try again, or tell a staff member.'; msg.className = 'msg err';
       } finally { $('send').disabled = false; }
@@ -282,7 +310,7 @@
         const res = await fetch(API + '/menu'); menu = await res.json();
         byId = Object.fromEntries(menu.items.map((m) => [m.id, m]));
         [...cart.keys()].forEach((id) => { if (!byId[id] || byId[id].soldOut) cart.delete(id); });
-        fillTables(); renderMenu(); renderCart();
+        renderMenu(); renderCart();
       } catch {
         $('menu').replaceChildren(el('p', { className: 'msg err', textContent: 'The menu could not load. Check your internet and refresh, or ask a staff member to take your order.' }));
       }
@@ -295,8 +323,9 @@
       document.querySelectorAll('.tabs a').forEach((a, i) => a.classList.toggle('on', on ? a.getAttribute('href') === '#' + on : i === 0));
     }, { passive: true });
 
-    if (params.get('table')) { store.set('tokusTable', table); store.set('tokusKey', key); }
-    loadMenu().then(renderMine);
+    // Take the table and key out of the address bar once read, so there is no number there to edit
+    if (fromLink) try { history.replaceState(null, '', location.pathname + location.hash); } catch {}
+    checkTable().then(() => { showTable(); return loadMenu(); }).then(renderMine);
     setInterval(() => { if (!document.hidden) renderMine(); }, 15000);
   })();
   </script>

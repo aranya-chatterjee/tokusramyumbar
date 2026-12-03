@@ -12,7 +12,7 @@ Rules (hours, seats per slot, biggest group, how far ahead, number of tables) li
 
 ## Table orders
 
-- Each table has a QR card linking to `/order/?table=N`. Print the cards from `/staff/qr.html` (also linked from the staff Menu tab).
+- Each table has a QR card linking to `/order/?table=N&k=KEY`. The key is signed for that one table, so the order page locks to it and the worker turns down an order if someone edits the table number. Links without a key don't work. Print the cards from `/staff/qr.html` (also linked from the staff Menu tab).
 - Guests pick dishes, add a note, and send the order. They see it go from Received to Being made to Served on their phone, and pay at the counter.
 - Staff see orders on the Orders tab of `/staff/`: New, Preparing, Served. Tap a table chip to see that table's bill and mark it paid.
 - The Menu tab marks dishes sold out for the day.
@@ -44,7 +44,7 @@ npx wrangler login
 npx wrangler d1 create tokus-bookings          # copy the database_id it prints into wrangler.toml
 npx wrangler d1 execute tokus-bookings --remote --file=worker/schema.sql
 npx wrangler secret put STAFF_PIN              # a long passphrase, not 1234
-npx wrangler secret put TABLE_SECRET           # long random text; then print the cards from /staff/qr.html
+npx wrangler secret put TABLE_SECRET           # optional: without it the worker makes its own secret and keeps it in D1. Changing it means reprinting every QR card from /staff/qr.html
 ```
 
 Telegram alerts (optional):

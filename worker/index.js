@@ -196,6 +196,7 @@ export default {
           return res.response;
         }
         case 'GET /api/order': return await orders.orderStatus(env, url);
+        case 'GET /api/table': return await orders.checkTable(env, url);
         case 'GET /api/reviews': return await reviews.getWall(env);
         case 'POST /api/reviews': {
           if (await overLimit(env.REVIEW_LIMIT, request, 'review')) return fail('busy', 'Too many notes at once. Wait a minute and try again.', 429);

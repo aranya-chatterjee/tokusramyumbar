@@ -79,3 +79,8 @@ CREATE TABLE IF NOT EXISTS order_stock (
   returned INTEGER NOT NULL DEFAULT 0       -- 1 once a cancel has put it back
 );
 CREATE INDEX IF NOT EXISTS order_stock_by_order ON order_stock (order_id);
+-- Small saved settings. table_secret signs the table QR links when TABLE_SECRET isn't set (the worker makes it on first use)
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
