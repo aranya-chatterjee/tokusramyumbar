@@ -266,7 +266,8 @@
     const seen = new Set();
     let firstLoad = true;
 
-    const localToday = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+    // Today's date in Gwalior (IST, UTC+5:30, no DST), whatever timezone the staff device is set to
+    const localToday = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
     const shift = (date, n) => { const d = new Date(date + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
     async function call(path, opts = {}) {
@@ -688,7 +689,17 @@
     });
 
     if (pin) show(view); else logout();
-    setInterval(() => { if (!document.hidden) load(); }, 10000);
+    // A tab left open overnight moves itself to the new day at midnight IST,
+    // unless staff picked another date on purpose.
+    let lastToday = localToday();
+    setInterval(() => {
+      const today = localToday();
+      if (today !== lastToday) {
+        if ($('day').value === lastToday) { $('day').value = today; firstLoad = true; firstOrders = true; }
+        lastToday = today;
+      }
+      if (!document.hidden) load();
+    }, 10000);
   })();
   </script>
 </body>
