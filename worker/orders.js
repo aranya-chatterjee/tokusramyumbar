@@ -16,21 +16,57 @@ const NEXT = {
   cancelled: ['served', 'new'],
 };
 
-// Each table's QR link carries a key made from the TABLE_SECRET secret, so only someone who scanned
-// the card on the table can order for it. With no TABLE_SECRET set, orders work without keys.
+// Each table's QR link carries a key signed with a secret, so a guest can't order for another table
+// by changing ?table= in the link. The secret is TABLE_SECRET when that is set; otherwise the worker
+// makes a random one once and keeps it in D1 (settings table), so this works with no setup.
+// Changing or deleting the secret means every printed QR card has to be printed again.
+let savedSecret = '';
+async function tableSecret(env) {
+  if (env.TABLE_SECRET) return env.TABLE_SECRET;
+  if (savedSecret) return savedSecret;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)').run();
+  const fresh = [...crypto.getRandomValues(new Uint8Array(32))].map((x) => x.toString(16).padStart(2, '0')).join('');
+  await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('table_secret', ?)").bind(fresh).run();
+  const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'table_secret'").first();
+  savedSecret = row.value;
+  return savedSecret;
+}
+
 export async function tableKey(env, table) {
   const enc = new TextEncoder();
-  const k = await crypto.subtle.importKey('raw', enc.encode(env.TABLE_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const k = await crypto.subtle.importKey('raw', enc.encode(await tableSecret(env)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const sig = new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode('table:' + table)));
   const abc = 'abcdefghjkmnpqrstuvwxyz23456789';
-  return [...sig.slice(0, 10)].map((x) => abc[x % abc.length]).join('');
+  return [...sig.slice(0, 12)].map((x) => abc[x % abc.length]).join('');
+}
+
+// Same length check plus a compare that doesn't stop at the first wrong letter
+function sameKey(a, b) {
+  a = String(a || ''); b = String(b || '');
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < b.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+// True when the table number is real and the key is the one printed on that table's QR card
+async function validTable(env, table, key) {
+  return tableNames().includes(table) && sameKey(key, await tableKey(env, table));
 }
 
 export async function tableLinks(env) {
   const tables = await Promise.all(tableNames().map(async (t) => ({
-    table: t, path: `/order/?table=${t}` + (env.TABLE_SECRET ? `&k=${await tableKey(env, t)}` : ''),
+    table: t, path: `/order/?table=${t}&k=${await tableKey(env, t)}`,
   })));
-  return json({ ok: true, keyed: !!env.TABLE_SECRET, tables });
+  return json({ ok: true, keyed: true, tables });
+}
+
+// The order page asks this when it opens, to show the guest which table they're ordering from
+export async function checkTable(env, url) {
+  const table = String(url.searchParams.get('table') || '').trim();
+  if (!(await validTable(env, table, url.searchParams.get('k')))) {
+    return fail('table_key', 'Please scan the QR code on your table to order.', 403);
+  }
+  return json({ ok: true, table });
 }
 
 async function soldOutIds(env) {
@@ -59,10 +95,7 @@ export async function getMenu(env) {
 async function readOrder(env, body) {
   if (!body) return { error: fail('bad_request', 'Send the order as JSON.') };
   const table = String(body.table ?? '').trim();
-  if (!tableNames().includes(table)) {
-    return { error: fail('table', 'Pick your table number. It is on the QR code card on your table.') };
-  }
-  if (env.TABLE_SECRET && String(body.key || '') !== (await tableKey(env, table))) {
+  if (!(await validTable(env, table, body.key))) {
     return { error: fail('table_key', 'Please scan the QR code on your table to order. If it still does not work, ask a staff member.', 403) };
   }
   const { off, stock } = await unavailable(env);

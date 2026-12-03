@@ -11,7 +11,7 @@ export const CONFIG = {
   maxActivePerPhone: 3,    // upcoming bookings one phone number can hold
 
   // Table ordering
-  tables: 12,              // tables numbered 1 to this; each gets a QR code to /order/?table=N
+  tables: 12,              // tables numbered 1 to this; each gets a QR code to /order/?table=N&k=KEY (print from /staff/qr.html)
   maxPerItem: 20,          // most of one dish in a single order
   maxItemsPerOrder: 40,    // most dishes in a single order
   gstPercent: 5,           // added on top of the bill total (menu prices are before GST)

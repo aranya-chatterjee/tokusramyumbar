@@ -52,6 +52,6 @@ REVIEWS_HOLD = "0"
 
 # Secrets (set with `npx wrangler secret put NAME`, never written here):
 #   STAFF_PIN            passphrase for the /staff/ page
-#   TABLE_SECRET         any long random text; makes the table QR keys (reprint QR cards if it changes)
+#   TABLE_SECRET         optional long random text that signs the table QR keys; if unset the worker keeps its own in D1 (reprint QR cards if it changes)
 #   TELEGRAM_BOT_TOKEN   from @BotFather
 #   TELEGRAM_CHAT_ID     the staff group's chat id
