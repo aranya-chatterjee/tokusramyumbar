@@ -243,6 +243,7 @@
         }
         msg.textContent = data.message || 'That did not go through. Please try again, or tell a staff member.'; msg.className = 'msg err';
         if (data.error === 'sold_out') { (data.soldOut || []).forEach((id) => cart.delete(id)); await loadMenu(); }
+        if (data.error === 'short') await loadMenu();
         if (data.error === 'table') $('table').focus();
         if (data.error === 'table_key') { key = ''; store.set('tokusKey', ''); }
       } catch {

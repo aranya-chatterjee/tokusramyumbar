@@ -53,3 +53,29 @@ CREATE TABLE IF NOT EXISTS reviews (
 );
 CREATE INDEX IF NOT EXISTS reviews_by_status ON reviews (status, id);
 CREATE INDEX IF NOT EXISTS reviews_by_who ON reviews (who, day);
+
+-- Inventory. Safe to run again.
+CREATE TABLE IF NOT EXISTS inventory (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  unit TEXT NOT NULL DEFAULT 'pcs',          -- pcs, packets, kg, litres...
+  qty REAL NOT NULL DEFAULT 0,
+  low_at REAL,                              -- warn at or below this; NULL uses lowStockAt in worker/config.js
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+-- Which stock items a dish uses, and how much of each per plate
+CREATE TABLE IF NOT EXISTS menu_stock (
+  item_id TEXT NOT NULL,                    -- dish id from worker/menu.js
+  inv_id INTEGER NOT NULL,
+  per REAL NOT NULL DEFAULT 1,
+  PRIMARY KEY (item_id, inv_id)
+);
+CREATE INDEX IF NOT EXISTS menu_stock_by_inv ON menu_stock (inv_id);
+-- What each order took out of stock, so a cancel puts back exactly that
+CREATE TABLE IF NOT EXISTS order_stock (
+  order_id INTEGER NOT NULL,
+  inv_id INTEGER NOT NULL,
+  qty REAL NOT NULL,
+  returned INTEGER NOT NULL DEFAULT 0       -- 1 once a cancel has put it back
+);
+CREATE INDEX IF NOT EXISTS order_stock_by_order ON order_stock (order_id);

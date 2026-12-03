@@ -95,6 +95,32 @@
     .menu-list div { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
     .menu-list div.off span { text-decoration: line-through; color: var(--muted); }
     .menu-list button.off { background: var(--crimson); color: #fff; border-color: var(--crimson); }
+    .low-banner { display: grid; gap: 6px; max-width: 980px; margin: 12px auto 0; padding: 0 16px; }
+    .low-banner div { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-radius: 12px; background: #fff1db; border: 1px solid #f0c987; color: #6b3d00; font-weight: 700; }
+    .low-banner div.zero { background: #fde4e9; border-color: #f1a3b3; color: var(--crimson); }
+    .low-banner small { font-weight: 500; color: var(--muted); }
+    .low-banner button { padding: 4px 10px; font-size: .8rem; }
+    form.inv { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; align-items: end; }
+    form.inv label { display: grid; gap: 4px; font-size: .8rem; color: var(--muted); }
+    #invForm { scroll-margin-top: 80px; }
+    form.inv .uses input:disabled { opacity: .4; }
+    form.inv details { grid-column: 1 / -1; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; background: #fff; }
+    form.inv summary { cursor: pointer; font-weight: 600; }
+    form.inv .uses h3 { margin: 10px 0 4px; font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+    form.inv .uses label { display: flex; align-items: center; gap: 8px; font-size: .9rem; color: var(--ink); padding: 3px 0; }
+    form.inv .uses label span { flex: 1 1 auto; }
+    form.inv .uses input[type="number"] { width: 5.5rem; padding: 5px 8px; }
+    form.inv .formbtns { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
+    .inv-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; margin-bottom: 6px; }
+    .inv-row.low { border-color: #f0c987; background: #fffaf0; }
+    .inv-row.zero { border-color: #f1a3b3; background: #fff5f7; }
+    .inv-row .qty { font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .inv-row .actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .inv-row .actions button { padding: 6px 10px; font-size: .85rem; }
+    .inv-row .meta { color: var(--muted); font-size: .85rem; }
+    .menu-list .stock { font-size: .8rem; color: var(--muted); }
+    .menu-list button.stockout { background: #fff1db; color: #6b3d00; border-color: #f0c987; }
+    @media (max-width: 560px) { .inv-row { grid-template-columns: minmax(0, 1fr); } .inv-row .actions { justify-content: flex-start; } }
     @media (max-width: 820px) { .board { grid-template-columns: minmax(0, 1fr); } }
     #login { max-width: 360px; margin: 12vh auto; text-align: center; }
     #login form { display: grid; gap: 10px; }
@@ -119,6 +145,7 @@
         <button type="button" role="tab" data-view="orders" aria-selected="true">Orders<span class="count" id="newCount"></span></button>
         <button type="button" role="tab" data-view="bookings" aria-selected="false">Bookings</button>
         <button type="button" role="tab" data-view="menu" aria-selected="false">Menu</button>
+        <button type="button" role="tab" data-view="inventory" aria-selected="false">Inventory<span class="count" id="lowCount"></span></button>
         <button type="button" role="tab" data-view="reviews" aria-selected="false">Reviews<span class="count" id="pendingCount"></span></button>
       </nav>
       <div class="datebar">
@@ -128,6 +155,7 @@
         <button type="button" id="todayBtn">Today</button>
       </div>
     </header>
+    <div class="low-banner" id="lowBanner" role="status" aria-live="polite"></div>
     <main id="view-orders">
       <section class="card">
         <div class="topbar">
@@ -155,6 +183,41 @@
         <h2>Sold out today? <a href="/staff/qr.html" target="_blank" style="float:right;font-size:.85rem;font-weight:600;color:var(--crimson)">Print table QR codes</a></h2>
         <p class="msg">Tap a dish to mark it sold out. Guests can't order it until you tap it again.</p>
         <div class="menu-list" id="menuList"></div>
+      </section>
+    </main>
+
+    <main id="view-inventory" hidden>
+      <section class="card">
+        <h2 id="invFormTitle">Add a stock item</h2>
+        <form class="inv" id="invForm">
+          <input type="hidden" name="id">
+          <label>Item name<input name="name" required maxlength="50" placeholder="Shin Ramyun packets"></label>
+          <label>Unit<input name="unit" maxlength="16" placeholder="packets" list="units"></label>
+          <label>In stock<input name="qty" type="number" min="0" step="any" required value="0" inputmode="decimal"></label>
+          <label>Warn at or below<input name="lowAt" type="number" min="0" step="any" inputmode="decimal" id="lowAtInput"></label>
+          <details>
+            <summary>Dishes that use this <span id="usesCount"></span></summary>
+            <p class="msg">Tick each dish made with this item and how much one plate uses. Each order takes that much off the stock, and the dish shows as sold out on the website and the order page when there isn't enough left for one more plate.</p>
+            <div class="uses" id="usesList"></div>
+          </details>
+          <div class="formbtns">
+            <button class="primary" type="submit" id="invSave">Add item</button>
+            <button type="button" id="invCancel" hidden>Cancel edit</button>
+          </div>
+        </form>
+        <datalist id="units"><option value="packets"><option value="pcs"><option value="portions"><option value="slices"><option value="kg"><option value="g"><option value="litres"><option value="bottles"></datalist>
+        <p class="msg" id="invMsg"></p>
+      </section>
+      <section class="card">
+        <div class="topbar">
+          <h2 style="margin:0">Stock <span class="empty" id="invUpdated"></span></h2>
+          <input type="search" id="invSearch" placeholder="Search stock" aria-label="Search stock">
+        </div>
+        <div id="invSetup" hidden style="margin-top:12px">
+          <p class="msg">No stock items yet. Start with one item per dish on the menu (each plate uses 1), then fix the counts below.</p>
+          <button type="button" class="primary" id="invSetupBtn">Make one stock item per dish</button>
+        </div>
+        <div id="invList" style="margin-top:12px"></div>
       </section>
     </main>
 
@@ -290,7 +353,7 @@
       view = v;
       try { sessionStorage.setItem('tokusView', v); } catch {}
       document.querySelectorAll('.tabs [role="tab"]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.view === v)));
-      ['orders', 'bookings', 'menu', 'reviews'].forEach((n) => { $('view-' + n).hidden = n !== v; });
+      ['orders', 'bookings', 'menu', 'inventory', 'reviews'].forEach((n) => { $('view-' + n).hidden = n !== v; });
       load();
     }
     document.querySelectorAll('.tabs [role="tab"]').forEach((t) => { t.onclick = () => show(t.dataset.view); });
@@ -300,6 +363,7 @@
       await loadOrders();
       if (view === 'bookings') await loadBookings();
       if (view === 'reviews') await loadReviews();
+      if (view === 'inventory') await loadInventory();
     }
 
     // ---- orders ----
@@ -335,7 +399,7 @@
         const { data } = await call('/orders?date=' + $('day').value);
         if (!data.ok) return;
         $('login').hidden = true; $('app').hidden = false;
-        od = data; renderOrders(); renderMenuList();
+        od = data; renderOrders(); renderMenuList(); renderLow(data.lowStock || []);
       } catch (e) { if (e.message !== 'pin') $('orderTotals').textContent = 'Offline, retrying...'; }
     }
 
@@ -449,12 +513,152 @@
       }) : [el('p', { className: 'empty', textContent: 'No notes here yet.' })]));
     }
 
+    // ---- inventory ----
+    const qtyText = (n) => String(Math.round(Number(n) * 1000) / 1000);
+    let inv = null, invSearch = '';
+
+    // The warning on every tab, from the low-stock list the server sends with orders and inventory
+    function renderLow(list) {
+      $('lowCount').textContent = list.length || '';
+      // Lowest first; past three, the rest fold into one line so the Orders board stays in view
+      const sorted = list.slice().sort((a, b) => a.qty - b.qty);
+      const first = sorted.length > 4 ? sorted.slice(0, 3) : sorted;
+      const rest = sorted.length - first.length;
+      $('lowBanner').replaceChildren(...first.map((it) => el('div', { className: it.qty <= 0 ? 'zero' : '' },
+        el('span', {}, `hey! we running out of ${it.name}`, ' ', el('small', { textContent: `(${qtyText(it.qty)} ${it.unit} left)` })),
+        el('button', { type: 'button', textContent: 'Restock', onclick: () => { show('inventory'); setTimeout(() => restock(it), 0); } }))),
+        ...(rest ? [el('div', {},
+          el('span', {}, `hey! we running out of ${rest} more items`, ' ', el('small', { textContent: sorted.slice(3).map((it) => it.name).join(', ') })),
+          el('button', { type: 'button', textContent: 'See stock', onclick: () => show('inventory') }))] : []));
+    }
+
+    async function loadInventory() {
+      let data;
+      try { ({ data } = await call('/inventory')); }
+      catch (e) { if (e.message !== 'pin') $('invUpdated').textContent = '· offline, retrying'; return; }
+      if (!data.ok) { $('invList').replaceChildren(el('p', { className: 'msg err', textContent: data.message || 'Could not load stock.' })); return; }
+      inv = data;
+      $('lowAtInput').placeholder = String(data.lowStockAt);
+      renderLow(data.lowStock);
+      renderInventory();
+      if (!$('invForm').elements.id.value && !$('usesList').dataset.ready) fillUses([]);
+      $('invUpdated').textContent = '· updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    }
+
+    function renderInventory() {
+      const dish = Object.fromEntries(inv.menu.map((m) => [m.id, m]));
+      if (!inv.ready) {
+        $('invSetup').hidden = true;
+        $('invList').replaceChildren(el('p', { className: 'msg err', textContent: 'The inventory tables are not set up yet. Run: npx wrangler d1 execute tokus-bookings --remote --file=worker/schema.sql' }));
+        return;
+      }
+      $('invSetup').hidden = inv.items.length > 0;
+      const q = invSearch.toLowerCase();
+      const items = inv.items.filter((it) => !q || it.name.toLowerCase().includes(q) || it.uses.some((u) => dish[u.item] && dish[u.item].name.toLowerCase().includes(q)))
+        .sort((a, b) => (b.low - a.low) || a.name.localeCompare(b.name));
+      if (!items.length) { $('invList').replaceChildren(el('p', { className: 'empty', textContent: inv.items.length ? 'Nothing matches.' : 'No stock items yet.' })); return; }
+      $('invList').replaceChildren(...items.map((it) => {
+        const warnAt = it.lowAt == null ? inv.lowStockAt : it.lowAt;
+        const used = it.uses.filter((u) => dish[u.item]).map((u) => dish[u.item].name + (u.per === 1 ? '' : ` (${qtyText(u.per)} each)`));
+        const adj = (d) => el('button', { type: 'button', textContent: (d > 0 ? '+' : '−') + Math.abs(d), ariaLabel: `${d > 0 ? 'Add' : 'Take away'} ${Math.abs(d)} ${it.name}`, onclick: () => adjust(it, d) });
+        return el('div', { className: 'inv-row' + (it.qty <= 0 ? ' zero' : it.low ? ' low' : '') },
+          el('div', {},
+            el('div', {}, el('span', { className: 'who', textContent: it.name }),
+              it.low ? el('span', { className: 'pill ' + (it.qty <= 0 ? 'cancelled' : 'no_show'), textContent: it.qty <= 0 ? 'out' : 'low' }) : ''),
+            el('div', {}, el('span', { className: 'qty', textContent: qtyText(it.qty) }), ` ${it.unit} · warns at ${qtyText(warnAt)}`),
+            el('div', { className: 'meta', textContent: used.length ? 'Used in: ' + used.join(', ') : 'Not linked to a dish' })),
+          el('div', { className: 'actions' }, adj(-1), adj(1),
+            el('button', { type: 'button', textContent: 'Restock', onclick: () => restock(it) }),
+            el('button', { type: 'button', textContent: 'Edit', onclick: () => edit(it) }),
+            el('button', { type: 'button', className: 'link', textContent: 'Delete', onclick: () => removeItem(it) })));
+      }));
+    }
+
+    async function adjust(it, delta) {
+      const { data } = await call('/inventory-adjust', { method: 'POST', body: JSON.stringify({ id: it.id, delta }) });
+      if (!data.ok) alert(data.message || 'That did not save. Try again.');
+      await loadInventory(); loadOrders();
+    }
+
+    async function restock(it) {
+      const got = prompt(`How many ${it.unit} of ${it.name} came in? (in stock now: ${qtyText(it.qty)})`, '');
+      if (got == null || got.trim() === '') return;
+      const n = Number(got);
+      if (!(n > 0)) { alert('Type a number above 0.'); return; }
+      await adjust(it, n);
+    }
+
+    async function removeItem(it) {
+      if (!confirm(`Delete ${it.name} from stock? Dishes that use it stop being tracked against it.`)) return;
+      const { data } = await call('/inventory-delete', { method: 'POST', body: JSON.stringify({ id: it.id }) });
+      if (!data.ok) alert(data.message || 'That did not delete. Try again.');
+      if (String(it.id) === $('invForm').elements.id.value) resetForm();
+      await loadInventory(); loadOrders();
+    }
+
+    function fillUses(uses) {
+      const per = Object.fromEntries(uses.map((u) => [u.item, u.per]));
+      $('usesList').dataset.ready = '1';
+      $('usesList').replaceChildren(...inv.categories.flatMap((c) => [el('h3', { textContent: c.name }),
+        ...inv.menu.filter((m) => m.cat === c.id).map((m) => {
+          const box = el('input', { type: 'checkbox', checked: m.id in per, value: m.id });
+          const amount = el('input', { type: 'number', min: '0', step: 'any', value: m.id in per ? per[m.id] : 1, disabled: !(m.id in per), ariaLabel: `Amount per ${m.name}`, inputMode: 'decimal' });
+          box.onchange = () => { amount.disabled = !box.checked; countUses(); };
+          return el('label', {}, box, el('span', { textContent: m.name }), amount, 'per plate');
+        })]));
+      countUses();
+    }
+    function countUses() {
+      const n = $('usesList').querySelectorAll('input[type="checkbox"]:checked').length;
+      $('usesCount').textContent = n ? `(${n})` : '';
+    }
+
+    function edit(it) {
+      const f = $('invForm').elements;
+      f.id.value = it.id; f.name.value = it.name; f.unit.value = it.unit; f.qty.value = qtyText(it.qty); f.lowAt.value = it.lowAt == null ? '' : qtyText(it.lowAt);
+      fillUses(it.uses);
+      $('invFormTitle').textContent = 'Edit ' + it.name; $('invSave').textContent = 'Save changes'; $('invCancel').hidden = false;
+      $('invMsg').textContent = '';
+      $('invForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    function resetForm() {
+      $('invForm').reset(); $('invForm').elements.id.value = '';
+      $('invFormTitle').textContent = 'Add a stock item'; $('invSave').textContent = 'Add item'; $('invCancel').hidden = true;
+      if (inv) fillUses([]);
+    }
+    $('invCancel').onclick = () => { resetForm(); $('invMsg').textContent = ''; };
+    $('invSearch').addEventListener('input', (e) => { invSearch = e.target.value.trim(); if (inv) renderInventory(); });
+
+    $('invForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = e.target.elements;
+      const uses = [...$('usesList').querySelectorAll('label')].map((l) => l.querySelectorAll('input'))
+        .filter(([box]) => box.checked).map(([box, amount]) => ({ item: box.value, per: amount.value }));
+      const body = { id: f.id.value || null, name: f.name.value, unit: f.unit.value, qty: f.qty.value, lowAt: f.lowAt.value, uses };
+      $('invSave').disabled = true;
+      try {
+        const { data } = await call('/inventory', { method: 'POST', body: JSON.stringify(body) });
+        $('invMsg').textContent = data.ok ? (body.id ? `Saved ${body.name}.` : `Added ${body.name}.`) : data.message;
+        $('invMsg').className = 'msg' + (data.ok ? '' : ' err');
+        if (data.ok) { resetForm(); await loadInventory(); loadOrders(); }
+      } finally { $('invSave').disabled = false; }
+    });
+
+    $('invSetupBtn').onclick = async () => {
+      const got = prompt('Starting stock for each dish? You can fix each count afterwards.', '20');
+      if (got == null) return;
+      const { data } = await call('/inventory-setup', { method: 'POST', body: JSON.stringify({ qty: got }) });
+      $('invMsg').textContent = data.ok ? `Added ${data.added} stock items.` : data.message;
+      $('invMsg').className = 'msg' + (data.ok ? '' : ' err');
+      await loadInventory(); loadOrders();
+    };
+
     // sold-out switches
     function renderMenuList() {
       $('menuList').replaceChildren(...od.categories.flatMap((c) => [el('h3', { textContent: c.name }),
-        ...od.menu.filter((m) => m.cat === c.id).map((m) => el('div', { className: m.soldOut ? 'off' : '' },
-          el('span', { textContent: `${m.name} · ${rupees(m.price)}` }),
-          el('button', { type: 'button', className: m.soldOut ? 'off' : '', textContent: m.soldOut ? 'Sold out' : 'Available', onclick: async () => {
+        ...od.menu.filter((m) => m.cat === c.id).map((m) => el('div', { className: m.soldOut || m.stockOut ? 'off' : '' },
+          el('span', {}, `${m.name} · ${rupees(m.price)}`, m.stockOut && !m.soldOut ? el('span', { className: 'stock', textContent: ' · out of stock, add stock on the Inventory tab' }) : ''),
+          el('button', { type: 'button', className: m.soldOut ? 'off' : m.stockOut ? 'stockout' : '', textContent: m.soldOut ? 'Sold out' : m.stockOut ? 'Out of stock' : 'Available', onclick: async () => {
             await call('/sold-out', { method: 'POST', body: JSON.stringify({ id: m.id, soldOut: !m.soldOut }) });
             loadOrders();
           } })))]));
