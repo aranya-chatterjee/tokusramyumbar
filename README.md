@@ -27,4 +27,3 @@ Then open http://localhost:8000.
 
 - Menu items and descriptions are placeholders
 - "Get Directions" opens a Google Maps search
-- Add real opening hours, phone number and Instagram
