@@ -37,39 +37,37 @@
       t.tabIndex = on ? 0 : -1;
       document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
     });
-    if (typeof feature === 'function') feature(document.querySelector(`#${tab.getAttribute('aria-controls')} .dish`));
+    if (typeof feature === 'function') feature(document.querySelector(`#${tab.getAttribute('aria-controls')} .dish:not([hidden])`));
   };
   tabs.forEach((tab, i) => {
     tab.addEventListener('click', () => select(tab));
     tab.addEventListener('keydown', (e) => {
       const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
       if (!dir) return;
-      const next = tabs[(i + dir + tabs.length) % tabs.length];
+      let next = tab;
+      for (let k = 1; k <= tabs.length; k++) { next = tabs[(i + dir * k + tabs.length * k) % tabs.length]; if (!next.hidden) break; }
       select(next); next.focus();
     });
   });
 
-  // "See more": long category lists show the first few dishes, the button reveals the rest
+  // "See more": long category lists show the first few dishes, the button reveals the rest.
+  // Re-run (relayout) when dishes are hidden or come back, so the first few shown are always ones on sale.
   const SHOW = 4;
-  document.querySelectorAll('.dishes').forEach((ul) => {
-    const dishes = [...ul.querySelectorAll('.dish')];
-    if (dishes.length <= SHOW + 1) return;
-    const extra = dishes.slice(SHOW);
-    extra.forEach((d) => d.classList.add('is-extra'));
+  const relayouts = [...document.querySelectorAll('.dishes')].map((ul) => {
+    let extra = [];
     ul.classList.add('is-collapsed');
     const btn = document.createElement('button');
     btn.type = 'button'; btn.className = 'more';
-    btn.setAttribute('aria-controls', ul.id); btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-controls', ul.id);
     const label = (open) => {
+      btn.setAttribute('aria-expanded', String(open));
       btn.innerHTML = open
         ? '<span>See less</span><svg class="icon" aria-hidden="true"><use href="#i-caret"/></svg>'
         : `<span>See more</span><span class="more__count">${extra.length} more</span><svg class="icon" aria-hidden="true"><use href="#i-caret"/></svg>`;
     };
-    label(false);
     btn.addEventListener('click', () => {
       const open = ul.classList.contains('is-collapsed');
       ul.classList.toggle('is-collapsed', !open);
-      btn.setAttribute('aria-expanded', String(open));
       label(open);
       if (open) {
         extra.forEach((d, k) => { d.style.setProperty('--k', Math.min(k, 8)); d.classList.remove('is-fresh'); void d.offsetWidth; d.classList.add('is-fresh'); });
@@ -79,9 +77,19 @@
       }
     });
     ul.after(btn);
+    const showBtn = () => { btn.hidden = ul.hidden || !extra.length; };
     // the button belongs to its tab: hide it with the list
-    new MutationObserver(() => { btn.hidden = ul.hidden; }).observe(ul, { attributes: true, attributeFilter: ['hidden'] });
-    btn.hidden = ul.hidden;
+    new MutationObserver(showBtn).observe(ul, { attributes: true, attributeFilter: ['hidden'] });
+    const relayout = () => {
+      const shown = [...ul.querySelectorAll('.dish')].filter((d) => !d.hidden);
+      shown.forEach((d) => d.classList.remove('is-extra'));
+      extra = shown.length > SHOW + 1 ? shown.slice(SHOW) : [];
+      extra.forEach((d) => d.classList.add('is-extra'));
+      label(!ul.classList.contains('is-collapsed'));
+      showBtn();
+    };
+    relayout();
+    return relayout;
   });
 
   // Feature plate follows the dish being looked at
@@ -371,23 +379,27 @@
   const replay = document.getElementById('replayIntro');
   if (replay) replay.addEventListener('click', () => { if (window.tokusIntro) { window.scrollTo(0, 0); window.tokusIntro(); } });
 
-  // Menu: mark dishes that are sold out right now (switched off by staff or out of stock), matched by name
-  const markSoldOut = () => fetch('/api/menu').then((r) => (r.ok ? r.json() : null)).then((data) => {
+  // Menu: dishes sold out right now (switched off by staff or out of stock) are taken off the menu, matched by name,
+  // and come back by themselves once restocked. Checked on load, every minute while the page is open,
+  // and when the visitor comes back to the tab. A tab with nothing left is hidden too.
+  const key = (t) => t.replace(/\s+/g, ' ').trim().toLowerCase();
+  const hideSoldOut = () => fetch('/api/menu', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((data) => {
     if (!data || !data.items) return;
-    const out = new Set(data.items.filter((m) => m.soldOut).map((m) => m.name.trim().toLowerCase()));
+    const out = new Set(data.items.filter((m) => m.soldOut).map((m) => key(m.name)));
     document.querySelectorAll('.dish').forEach((dish) => {
       const name = dish.querySelector('h3');
-      const p = dish.querySelector('.dish__body p');
-      if (!name || !p) return;
-      const isOut = out.has(name.textContent.trim().toLowerCase());
-      dish.classList.toggle('is-soldout', isOut);
-      let tag = p.querySelector('.dish__out');
-      if (isOut && !tag) { tag = document.createElement('span'); tag.className = 'dish__out'; tag.textContent = 'Sold out'; p.append(' ', tag); }
-      if (!isOut && tag) { tag.previousSibling?.nodeType === 3 && tag.previousSibling.remove(); tag.remove(); }
+      if (name) dish.hidden = out.has(key(name.textContent));
     });
+    relayouts.forEach((fn) => fn());
+    tabs.forEach((t) => { t.hidden = !document.querySelector(`#${t.getAttribute('aria-controls')} .dish:not([hidden])`); });
+    const open = tabs.find((t) => t.getAttribute('aria-selected') === 'true');
+    const firstOpen = tabs.find((t) => !t.hidden);
+    if (open && open.hidden && firstOpen) select(firstOpen);
+    else if (current && current.hidden && open) feature(document.querySelector(`#${open.getAttribute('aria-controls')} .dish:not([hidden])`));
   }).catch(() => {});
-  markSoldOut();
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) markSoldOut(); });
+  hideSoldOut();
+  setInterval(() => { if (!document.hidden) hideSoldOut(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) hideSoldOut(); });
 
   document.getElementById('year').textContent = new Date().getFullYear();
 })();
