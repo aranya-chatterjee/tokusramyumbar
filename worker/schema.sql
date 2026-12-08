@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS orders (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   code TEXT NOT NULL UNIQUE,
   day TEXT NOT NULL,                        -- YYYY-MM-DD, Gwalior time
-  table_no TEXT NOT NULL,                   -- '1'..'12'
+  table_no TEXT NOT NULL,                   -- '1'..'12', or 'takeaway' (staff-entered)
   name TEXT NOT NULL DEFAULT '',
   note TEXT NOT NULL DEFAULT '',
   source TEXT NOT NULL DEFAULT 'qr',

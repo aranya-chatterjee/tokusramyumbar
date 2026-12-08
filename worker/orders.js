@@ -6,6 +6,8 @@ import { loadStock, stockOutIds, stockProblem, needsFor, orderStockStatements, s
 
 const STATUSES = ['new', 'preparing', 'served', 'paid', 'cancelled'];
 const tableNames = () => Array.from({ length: CONFIG.tables }, (_, i) => String(i + 1));
+// Staff can also take an order for someone who isn't at a table (packed to go)
+export const TAKEAWAY = 'takeaway';
 
 // Where an order can move next. Each step back is there so staff can undo a mis-tap.
 const NEXT = {
@@ -92,10 +94,13 @@ export async function getMenu(env) {
 }
 
 // Checks the basket against the menu and works out prices on the server, so a guest can't change them
-async function readOrder(env, body) {
+// staff = true when a signed-in staff member typed the order in for a guest (no QR key needed, takeaway allowed)
+async function readOrder(env, body, staff = false) {
   if (!body) return { error: fail('bad_request', 'Send the order as JSON.') };
   const table = String(body.table ?? '').trim();
-  if (!(await validTable(env, table, body.key))) {
+  if (staff) {
+    if (table !== TAKEAWAY && !tableNames().includes(table)) return { error: fail('table', 'Pick a table or Takeaway.') };
+  } else if (!(await validTable(env, table, body.key))) {
     return { error: fail('table_key', 'Please scan the QR code on your table to order. If it still does not work, ask a staff member.', 403) };
   }
   const { off, stock } = await unavailable(env);
@@ -114,7 +119,9 @@ async function readOrder(env, body) {
   }
   const lines = [...qty].map(([id, n]) => ({ id, name: MENU_BY_ID[id].name, price: MENU_BY_ID[id].price, qty: n }));
   if (lines.reduce((s, l) => s + l.qty, 0) > CONFIG.maxItemsPerOrder) {
-    return { error: fail('items', `That is a big order. Please ask a staff member to take orders over ${CONFIG.maxItemsPerOrder} dishes.`) };
+    return { error: fail('items', staff
+      ? `One order can have up to ${CONFIG.maxItemsPerOrder} dishes. Split it into two orders.`
+      : `That is a big order. Please ask a staff member to take orders over ${CONFIG.maxItemsPerOrder} dishes.`) };
   }
   const short = stockProblem(stock, lines);
   if (short) return { error: short };
@@ -125,7 +132,7 @@ async function readOrder(env, body) {
       table,
       name: clean(body.name, 40),
       note: clean(body.note, 200),
-      source: 'qr',
+      source: staff ? 'staff' : 'qr',
       lines,
       total: lines.reduce((s, l) => s + l.price * l.qty, 0),
     },
@@ -133,10 +140,11 @@ async function readOrder(env, body) {
 }
 
 // Returns { response, order }; order is set when one was saved, so the caller can alert staff
-export async function placeOrder(env, request) {
+// staff = true for /api/staff/order, which only runs after the staff PIN was checked
+export async function placeOrder(env, request, { staff = false } = {}) {
   const body = await readBody(request);
-  if (body && body.website) return { response: json({ ok: true, code: 'OD-THANKS' }) }; // honeypot: a bot
-  const { order, error, stock, need } = await readOrder(env, body);
+  if (!staff && body && body.website) return { response: json({ ok: true, code: 'OD-THANKS' }) }; // honeypot: a bot
+  const { order, error, stock, need } = await readOrder(env, body, staff);
   if (error) return { response: error };
   const takesStock = stock.ready && Object.keys(need).length > 0;
   const day = nowLocal().date;

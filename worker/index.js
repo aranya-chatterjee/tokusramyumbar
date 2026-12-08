@@ -212,6 +212,8 @@ export default {
           case 'POST /api/staff/status': return await staffSetStatus(env, request);
           case 'POST /api/staff/add': return await staffAdd(env, request);
           case 'GET /api/staff/orders': return await orders.staffOrders(env, url);
+          // A guest who can't scan the QR tells staff their order, and staff type it in here
+          case 'POST /api/staff/order': return (await orders.placeOrder(env, request, { staff: true })).response;
           case 'POST /api/staff/order-status': return await orders.setOrderStatus(env, request);
           case 'POST /api/staff/sold-out': return await orders.setSoldOut(env, request);
           case 'GET /api/staff/table-links': return await orders.tableLinks(env);
