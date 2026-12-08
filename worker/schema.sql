@@ -84,3 +84,13 @@ CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+-- Restocks, +/- taps and edited counts (orders are in order_stock). The worker also creates this itself.
+CREATE TABLE IF NOT EXISTS stock_moves (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  inv_id INTEGER NOT NULL,
+  day TEXT NOT NULL,                        -- YYYY-MM-DD, Gwalior time
+  kind TEXT NOT NULL,                       -- new | restock | remove | count
+  qty REAL NOT NULL,                        -- + came in, - went out
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS stock_moves_by_day ON stock_moves (day, inv_id);

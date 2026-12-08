@@ -147,6 +147,16 @@
     .no-foot .btns { display: flex; gap: 8px; }
     .no-foot button:not(.primary) { background: transparent; color: var(--cream); border-color: rgba(255,255,255,.3); }
     .od__by { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; background: #efe7f7; color: #5b3a85; border-radius: 999px; padding: 1px 7px; margin-left: 6px; vertical-align: 2px; }
+    /* Had / added / used / left report on the Inventory tab */
+    .use-wrap { overflow-x: auto; margin-top: 12px; }
+    table.use { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    table.use th, table.use td { padding: 8px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    table.use th { font-size: .75rem; color: var(--muted); font-weight: 600; }
+    table.use th:first-child, table.use td:first-child { text-align: left; white-space: normal; min-width: 9rem; }
+    table.use td small { color: var(--muted); }
+    table.use td.used { font-weight: 800; color: var(--crimson); }
+    table.use td.zero { color: var(--muted); font-weight: 400; }
+    table.use tfoot td { font-weight: 700; border-bottom: 0; }
     #login { max-width: 360px; margin: 12vh auto; text-align: center; }
     #login form { display: grid; gap: 10px; }
     @media (max-width: 560px) { .bk { grid-template-columns: minmax(0, 1fr); } .bk .actions { justify-content: flex-start; } }
@@ -266,6 +276,15 @@
           <button type="button" class="primary" id="invSetupBtn">Make one stock item per dish</button>
         </div>
         <div id="invList" style="margin-top:12px"></div>
+      </section>
+      <section class="card" id="useCard">
+        <div class="topbar">
+          <h2 style="margin:0">Had and used <span class="empty" id="useRange"></span></h2>
+          <div class="tables" id="useDays" style="margin:0"></div>
+        </div>
+        <p class="msg" id="useNote">For the date picked at the top. Had = in stock at the start, Added = restocks, Used = taken by orders (cancelled ones put back), Removed = taken away by hand or a count fixed down, Left = at the end.</p>
+        <input type="search" id="useSearch" placeholder="Search stock" aria-label="Search the report" style="margin-top:4px">
+        <div class="use-wrap" id="useTable"></div>
       </section>
     </main>
 
@@ -412,7 +431,7 @@
       await loadOrders();
       if (view === 'bookings') await loadBookings();
       if (view === 'reviews') await loadReviews();
-      if (view === 'inventory') await loadInventory();
+      if (view === 'inventory') { await loadInventory(); await loadUsage(); }
     }
 
     // ---- orders ----
@@ -696,10 +715,47 @@
       }));
     }
 
+    // ---- had and used report ----
+    let useDays = 1, useSearch = '', useData = null;
+    try { useDays = +sessionStorage.getItem('tokusUseDays') || 1; } catch {}
+    const useChoices = [[1, 'Day'], [7, '7 days'], [30, '30 days']];
+    async function loadUsage() {
+      let data;
+      try { ({ data } = await call(`/stock-report?to=${$('day').value}&days=${useDays}`)); }
+      catch (e) { return; }
+      if (!data.ok) { $('useTable').replaceChildren(el('p', { className: 'empty', textContent: data.message || 'Could not load the report.' })); return; }
+      useData = data; renderUsage();
+    }
+    function renderUsage() {
+      const d = useData;
+      $('useDays').replaceChildren(...useChoices.map(([n, label]) => el('button', { type: 'button', className: useDays === n ? 'on' : '', textContent: label,
+        onclick: () => { useDays = n; try { sessionStorage.setItem('tokusUseDays', n); } catch {} loadUsage(); } })));
+      const nice = (x) => new Date(x + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+      $('useRange').textContent = '· ' + (d.from === d.to ? nice(d.to) : `${nice(d.from)} to ${nice(d.to)}`);
+      const q = useSearch.toLowerCase();
+      const items = d.items.filter((it) => !q || it.name.toLowerCase().includes(q)).sort((a, b) => (b.used - a.used) || a.name.localeCompare(b.name));
+      if (!d.items.length) { $('useTable').replaceChildren(el('p', { className: 'empty', textContent: 'No stock items yet.' })); return; }
+      const cell = (v, cls = '') => el('td', { className: cls + (v ? '' : ' zero'), textContent: v ? qtyText(v) : '–' });
+      const rows = items.map((it) => el('tr', {},
+        el('td', {}, it.name, ' ', el('small', { textContent: it.unit })),
+        // Before the log started, restocks and removals are unknown, so those would be guesses
+        el('td', { textContent: d.complete ? qtyText(it.had) : '?' }), d.complete ? cell(it.added) : el('td', { className: 'zero', textContent: '?' }), cell(it.used, 'used'), d.complete ? cell(it.removed) : el('td', { className: 'zero', textContent: '?' }), el('td', { textContent: qtyText(it.left) })));
+      const head = el('thead', {}, el('tr', {}, ...['Item', 'Had', 'Added', 'Used', 'Removed', 'Left'].map((h) => el('th', { textContent: h }))));
+      const parts = [head, el('tbody', {}, ...(rows.length ? rows : [el('tr', {}, el('td', { colSpan: 6, className: 'zero', textContent: 'Nothing matches.' }))]))];
+      $('useTable').replaceChildren(el('table', { className: 'use' }, ...parts));
+      const why = $('useNote').dataset.why || ($('useNote').dataset.why = $('useNote').textContent);
+      $('useNote').className = 'msg'; $('useNote').textContent = why;
+      if (!d.complete) {
+        $('useNote').textContent = `Restocks are only recorded from ${nice(d.logSince)}, so Had, Added and Removed show ? for ranges that start before it. Used and Left are always right.`;
+        $('useNote').className = 'msg err';
+      }
+    }
+    $('useSearch').addEventListener('input', (e) => { useSearch = e.target.value.trim(); if (useData) renderUsage(); });
+
     async function adjust(it, delta) {
       const { data } = await call('/inventory-adjust', { method: 'POST', body: JSON.stringify({ id: it.id, delta }) });
       if (!data.ok) alert(data.message || 'That did not save. Try again.');
-      await loadInventory(); loadOrders();
+      await loadInventory(); loadUsage(); loadOrders();
     }
 
     async function restock(it) {
@@ -762,7 +818,7 @@
         const { data } = await call('/inventory', { method: 'POST', body: JSON.stringify(body) });
         $('invMsg').textContent = data.ok ? (body.id ? `Saved ${body.name}.` : `Added ${body.name}.`) : data.message;
         $('invMsg').className = 'msg' + (data.ok ? '' : ' err');
-        if (data.ok) { resetForm(); await loadInventory(); loadOrders(); }
+        if (data.ok) { resetForm(); await loadInventory(); loadUsage(); loadOrders(); }
       } finally { $('invSave').disabled = false; }
     });
 

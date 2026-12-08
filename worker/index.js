@@ -223,6 +223,7 @@ export default {
           case 'POST /api/staff/inventory': return await inventory.saveItem(env, request);
           case 'POST /api/staff/inventory-adjust': return await inventory.adjustItem(env, request);
           case 'POST /api/staff/inventory-delete': return await inventory.deleteItem(env, request);
+          case 'GET /api/staff/stock-report': return await inventory.stockReport(env, url);
           case 'POST /api/staff/inventory-setup': return await inventory.setupFromMenu(env, request);
         }
       }
