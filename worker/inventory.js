@@ -42,6 +42,7 @@ async function ensureSellCols(env) {
 // Dishes sold straight from stock have ids like stock-7 (7 = the stock item's id). One order line takes one unit.
 export const STOCK_DISH = 'stock-';
 const MORE = 'More';
+const plain = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'more';
 
 // Everything about stock in two queries: { ready, items: Map(id -> item), links: [{ item_id, inv_id, per }] }
@@ -53,15 +54,37 @@ export async function loadStock(env) {
     env.DB.prepare('SELECT item_id, inv_id, per FROM menu_stock'),
   ]);
   const items = new Map(inv.results.map((r) => [r.id, r]));
+  await autoLink(env, items, links.results);
   return {
     ready: true,
     items,
     links: [
       ...links.results.filter((l) => MENU_BY_ID[l.item_id]),
       // A stock item on sale is its own dish, using one unit of itself per order
-      ...[...items.values()].filter((it) => it.price > 0).map((it) => ({ item_id: STOCK_DISH + it.id, inv_id: it.id, per: 1 })),
+      ...[...items.values()].filter((it) => it.price > 0 && !MENU.some((m) => plain(m.name) === plain(it.name))).map((it) => ({ item_id: STOCK_DISH + it.id, inv_id: it.id, per: 1 })),
     ],
   };
+}
+
+// Dishes marked autoStock in menu.js (the desserts) are linked, once, to the stock item with the same name
+// (case, spaces and punctuation ignored), one per plate. After that staff can change the link on the Inventory tab.
+let autoTried = 0;
+async function autoLink(env, items, links) {
+  const todo = MENU.filter((m) => m.autoStock && !links.some((l) => l.item_id === m.id));
+  if (!todo.length || Date.now() - autoTried < 60000) return; // a dish with no stock item yet is looked for once a minute
+  autoTried = Date.now();
+  await ensureMoves(env); // makes the settings table
+  const done = new Set((await env.DB.prepare("SELECT key FROM settings WHERE key LIKE 'autolink:%'").all()).results.map((r) => r.key));
+  const st = [];
+  for (const m of todo) {
+    if (done.has('autolink:' + m.id)) continue;
+    const it = [...items.values()].find((x) => plain(x.name) === plain(m.name));
+    if (!it) continue;
+    st.push(env.DB.prepare('INSERT OR IGNORE INTO menu_stock (item_id, inv_id, per) VALUES (?, ?, 1)').bind(m.id, it.id));
+    st.push(env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, '1')").bind('autolink:' + m.id));
+    links.push({ item_id: m.id, inv_id: it.id, per: 1 });
+  }
+  if (st.length) await env.DB.batch(st);
 }
 
 // The whole order menu: the dishes in menu.js plus every stock item that has a price.
@@ -75,7 +98,9 @@ export function fullMenu(stock) {
     if (!c) categories.push((c = { id, name }));
     return c.id;
   };
-  const extra = [...stock.items.values()].filter((it) => it.price > 0).map((it) => ({
+  // A priced stock item with the same name as a menu.js dish is that dish, so it isn't listed twice
+  const dishNames = new Set(MENU.map((m) => plain(m.name)));
+  const extra = [...stock.items.values()].filter((it) => it.price > 0 && !dishNames.has(plain(it.name))).map((it) => ({
     id: STOCK_DISH + it.id, cat: catFor(it.section), name: it.name, price: it.price,
     veg: it.veg == null ? null : !!it.veg, desc: '', fromStock: true,
   }));
