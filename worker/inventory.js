@@ -23,18 +23,90 @@ export async function stockReady(env) {
   return ready;
 }
 
+// Stock items can also be sold on their own (a drink, a dessert, a packet to take home): give one a price
+// and it shows on the order page and in the staff New order panel, in the section staff pick for it.
+// Those columns are added to the live table by the worker the first time, so no schema step is needed.
+let sellColsMade = false;
+async function ensureSellCols(env) {
+  if (sellColsMade) return;
+  const { results } = await env.DB.prepare('PRAGMA table_info(inventory)').all();
+  const have = new Set(results.map((r) => r.name));
+  const add = [['price', 'REAL'], ['section', 'TEXT'], ['veg', 'INTEGER']].filter(([c]) => !have.has(c));
+  for (const [c, type] of add) {
+    try { await env.DB.prepare(`ALTER TABLE inventory ADD COLUMN ${c} ${type}`).run(); }
+    catch (e) { if (!String(e).includes('duplicate column')) throw e; } // another request added it first
+  }
+  sellColsMade = true;
+}
+
+// Dishes sold straight from stock have ids like stock-7 (7 = the stock item's id). One order line takes one unit.
+export const STOCK_DISH = 'stock-';
+const MORE = 'More';
+const plain = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'more';
+
 // Everything about stock in two queries: { ready, items: Map(id -> item), links: [{ item_id, inv_id, per }] }
 export async function loadStock(env) {
   if (!(await stockReady(env))) return { ready: false, items: new Map(), links: [] };
+  await ensureSellCols(env);
   const [inv, links] = await env.DB.batch([
-    env.DB.prepare('SELECT id, name, unit, qty, low_at, updated_at FROM inventory ORDER BY name COLLATE NOCASE'),
+    env.DB.prepare('SELECT id, name, unit, qty, low_at, updated_at, price, section, veg FROM inventory ORDER BY name COLLATE NOCASE'),
     env.DB.prepare('SELECT item_id, inv_id, per FROM menu_stock'),
   ]);
+  const items = new Map(inv.results.map((r) => [r.id, r]));
+  await autoLink(env, items, links.results);
   return {
     ready: true,
-    items: new Map(inv.results.map((r) => [r.id, r])),
-    links: links.results.filter((l) => MENU_BY_ID[l.item_id]),
+    items,
+    links: [
+      ...links.results.filter((l) => MENU_BY_ID[l.item_id]),
+      // A stock item on sale is its own dish, using one unit of itself per order
+      ...[...items.values()].filter((it) => it.price > 0 && !MENU.some((m) => plain(m.name) === plain(it.name))).map((it) => ({ item_id: STOCK_DISH + it.id, inv_id: it.id, per: 1 })),
+    ],
   };
+}
+
+// Dishes marked autoStock in menu.js (the desserts) are linked, once, to the stock item with the same name
+// (case, spaces and punctuation ignored), one per plate. After that staff can change the link on the Inventory tab.
+let autoTried = 0;
+async function autoLink(env, items, links) {
+  const todo = MENU.filter((m) => m.autoStock && !links.some((l) => l.item_id === m.id));
+  if (!todo.length || Date.now() - autoTried < 60000) return; // a dish with no stock item yet is looked for once a minute
+  autoTried = Date.now();
+  await ensureMoves(env); // makes the settings table
+  const done = new Set((await env.DB.prepare("SELECT key FROM settings WHERE key LIKE 'autolink:%'").all()).results.map((r) => r.key));
+  const st = [];
+  for (const m of todo) {
+    if (done.has('autolink:' + m.id)) continue;
+    const it = [...items.values()].find((x) => plain(x.name) === plain(m.name));
+    if (!it) continue;
+    st.push(env.DB.prepare('INSERT OR IGNORE INTO menu_stock (item_id, inv_id, per) VALUES (?, ?, 1)').bind(m.id, it.id));
+    st.push(env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, '1')").bind('autolink:' + m.id));
+    links.push({ item_id: m.id, inv_id: it.id, per: 1 });
+  }
+  if (st.length) await env.DB.batch(st);
+}
+
+// The whole order menu: the dishes in menu.js plus every stock item that has a price.
+// A section name that matches a menu tab (say "Add ons") goes in that tab; any other name gets its own tab at the end.
+export function fullMenu(stock) {
+  const categories = [...CATEGORIES];
+  const catFor = (name) => {
+    name = String(name || '').trim() || MORE;
+    const id = 'sec-' + slug(name);
+    let c = categories.find((x) => x.name.toLowerCase() === name.toLowerCase() || x.id === id);
+    if (!c) categories.push((c = { id, name }));
+    return c.id;
+  };
+  // A priced stock item with the same name as a menu.js dish is that dish, so it isn't listed twice
+  const dishNames = new Set(MENU.map((m) => plain(m.name)));
+  const extra = [...stock.items.values()].filter((it) => it.price > 0 && !dishNames.has(plain(it.name))).map((it) => ({
+    id: STOCK_DISH + it.id, cat: catFor(it.section), name: it.name, price: it.price,
+    veg: it.veg == null ? null : !!it.veg, desc: '', fromStock: true,
+  }));
+  const items = [...MENU, ...extra];
+  const byId = Object.assign(Object.create(null), MENU_BY_ID, Object.fromEntries(extra.map((m) => [m.id, m])));
+  return { categories: categories.filter((c) => items.some((m) => m.cat === c.id)), items, byId };
 }
 
 const lowAt = (it) => (it.low_at == null ? CONFIG.lowStockAt : it.low_at);
@@ -57,7 +129,7 @@ export function platesLeft(stock, dishId) {
 
 // Dish ids the stock can't make even one more of
 export function stockOutIds(stock) {
-  return new Set(MENU.filter((m) => platesLeft(stock, m.id) < 1).map((m) => m.id));
+  return new Set(fullMenu(stock).items.filter((m) => platesLeft(stock, m.id) < 1).map((m) => m.id));
 }
 
 // Total of each stock item an order needs: { invId: amount }
@@ -188,16 +260,20 @@ export async function stockReport(env, url) {
 
 function view(stock) {
   const uses = {};
-  stock.links.forEach((l) => (uses[l.inv_id] ||= []).push({ item: l.item_id, per: l.per }));
+  stock.links.filter((l) => MENU_BY_ID[l.item_id]).forEach((l) => (uses[l.inv_id] ||= []).push({ item: l.item_id, per: l.per }));
   return {
     ok: true,
     ready: stock.ready,
     lowStockAt: CONFIG.lowStockAt,
     items: [...stock.items.values()].map((it) => ({
       id: it.id, name: it.name, unit: it.unit, qty: it.qty, lowAt: it.low_at, low: isLow(it), updatedAt: it.updated_at, uses: uses[it.id] || [],
+      price: it.price > 0 ? it.price : null, section: it.section || '', veg: it.veg == null ? null : !!it.veg,
     })),
     menu: MENU.map((m) => ({ id: m.id, cat: m.cat, name: m.name, platesLeft: Number.isFinite(platesLeft(stock, m.id)) ? platesLeft(stock, m.id) : null })),
     categories: CATEGORIES,
+    // Section names already in use, offered when staff put a stock item on sale
+    sections: [...CATEGORIES.map((c) => c.name), ...[...stock.items.values()].map((it) => it.section).filter(Boolean)]
+      .filter((n, i, all) => all.findIndex((x) => x.toLowerCase() === n.toLowerCase()) === i),
     lowStock: lowStock(stock),
   };
 }
@@ -223,6 +299,11 @@ export async function saveItem(env, request) {
   if (!name) return fail('name', 'Give the item a name.');
   if (!(qty >= 0 && qty <= MAX_QTY)) return fail('qty', 'Stock must be a number, 0 or more.');
   if (low !== null && !(low >= 0 && low <= MAX_QTY)) return fail('lowAt', 'The warning level must be a number, 0 or more.');
+  // Price: empty = only used in dishes, not sold on its own
+  const price = body.price === '' || body.price == null ? null : num(body.price);
+  if (price !== null && !(price > 0 && price <= 100000)) return fail('price', 'The price must be a number above 0, or empty to keep it off the order menu.');
+  const section = clean(body.section, 24) || null;
+  const veg = body.veg === true || body.veg === 'veg' ? 1 : body.veg === false || body.veg === 'nonveg' ? 0 : null;
   let uses = null;
   if (Array.isArray(body.uses)) {
     uses = new Map();
@@ -234,18 +315,20 @@ export async function saveItem(env, request) {
     }
   }
   await ensureMoves(env);
+  await ensureSellCols(env);
+  const money = price === null ? null : Math.round(price * 100) / 100;
   try {
     let invId = id;
     if (id === null) {
-      const row = await env.DB.prepare('INSERT INTO inventory (name, unit, qty, low_at) VALUES (?, ?, ?, ?) RETURNING id')
-        .bind(name, unit, round(qty), low === null ? null : round(low)).first();
+      const row = await env.DB.prepare('INSERT INTO inventory (name, unit, qty, low_at, price, section, veg) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id')
+        .bind(name, unit, round(qty), low === null ? null : round(low), money, section, veg).first();
       invId = row.id;
       if (qty > 0) await env.DB.prepare('INSERT INTO stock_moves (inv_id, day, kind, qty) VALUES (?, ?, ?, ?)').bind(invId, nowLocal().date, 'new', round(qty)).run();
     } else {
       const [, res] = await env.DB.batch([
         logMove(env, id, 'count', '?', round(qty)),
-        env.DB.prepare("UPDATE inventory SET name = ?, unit = ?, qty = ?, low_at = ?, updated_at = datetime('now') WHERE id = ?")
-          .bind(name, unit, round(qty), low === null ? null : round(low), id),
+        env.DB.prepare("UPDATE inventory SET name = ?, unit = ?, qty = ?, low_at = ?, price = ?, section = ?, veg = ?, updated_at = datetime('now') WHERE id = ?")
+          .bind(name, unit, round(qty), low === null ? null : round(low), money, section, veg, id),
       ]);
       if (!res.meta.changes) return fail('missing', 'No such stock item. Refresh the page.', 404);
     }

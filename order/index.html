@@ -197,8 +197,9 @@
         el('h2', { textContent: c.name }),
         ...menu.items.filter((m) => m.cat === c.id).map((m) => {
           const row = el('div', { className: 'item' + (m.soldOut ? ' off' : '') },
-            el('h3', {}, el('span', { className: 'mark' + (m.veg ? '' : ' nv'), title: m.veg ? 'Vegetarian' : 'Non-vegetarian' }), m.name),
-            el('p', { textContent: m.desc }),
+            // Items put on sale from the Inventory tab may have no veg mark set
+            el('h3', {}, m.veg == null ? '' : el('span', { className: 'mark' + (m.veg ? '' : ' nv'), title: m.veg ? 'Vegetarian' : 'Non-vegetarian' }), m.name),
+            m.desc ? el('p', { textContent: m.desc }) : '',
             el('span', { className: 'price', textContent: rupees(m.price) }));
           const ctl = el('div', { className: 'ctl' }, control(m)); ctl.dataset.id = m.id;
           row.append(ctl);

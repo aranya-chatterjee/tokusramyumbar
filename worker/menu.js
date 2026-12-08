@@ -6,6 +6,7 @@ export const CATEGORIES = [
   { id: 'mild-spicy', name: "Mild Spicy" },
   { id: 'spicy', name: "Spicy" },
   { id: 'addons', name: "Add ons" },
+  { id: 'desserts', name: "Desserts" },
 ];
 
 export const MENU = [
@@ -47,6 +48,14 @@ export const MENU = [
   { id: 'add-paneer', cat: 'addons', name: "Paneer", price: 60, veg: true, desc: "Add to any bowl" },
   { id: 'add-nori-seaweed', cat: 'addons', name: "Nori (Seaweed)", price: 50, veg: true, desc: "Add to any bowl" },
   { id: 'add-tteokbokki', cat: 'addons', name: "Tteokbokki", price: 50, veg: true, desc: "Add to any bowl" },
+
+  // Desserts (owner's list, 2026-12-08). No veg mark given. Each is linked by name to its Inventory stock item (see inventory.js).
+  { id: 'dessert-biscoff-tres-leches', cat: 'desserts', name: "Biscoff Tres Leches", price: 290, veg: null, desc: "", autoStock: true },
+  { id: 'dessert-london-viral-slice', cat: 'desserts', name: "London Viral Slice", price: 220, veg: null, desc: "", autoStock: true },
+  { id: 'dessert-tiramisu', cat: 'desserts', name: "Tiramisu", price: 240, veg: null, desc: "", autoStock: true },
+  { id: 'dessert-brownie-couture', cat: 'desserts', name: "Brownie Couture", price: 260, veg: null, desc: "", autoStock: true },
+  { id: 'dessert-cheesecake-slice', cat: 'desserts', name: "Cheesecake Slice", price: 250, veg: null, desc: "", autoStock: true },
+  { id: 'dessert-matilda-pull-up', cat: 'desserts', name: "Matilda Pull Up", price: 280, veg: null, desc: "", autoStock: true },
 ];
 
 // Null prototype, so ids like "constructor" or "__proto__" are not found as dishes

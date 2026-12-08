@@ -25,6 +25,7 @@ Rules (hours, seats per slot, biggest group, how far ahead, number of tables) li
 - Each stock item can be linked to the dishes that use it, with how much one plate takes (for example 1 packet, or 0.1 kg of paneer). The first time, "Make one stock item per dish" creates one item per dish, linked at 1 per plate.
 - Every table order takes its dishes' stock off straight away. Cancelling an order puts that stock back; reopening a cancelled order takes it again.
 - When a linked item can't cover one more plate, the dish shows as sold out on the order page and on the website's menu, and guests can't order it. Guests can't order more plates than the stock covers. Dishes with no links work as before.
+- Any stock item can also be sold on its own (drinks, desserts, extras): give it a price, a menu section and an optional veg mark on the Inventory tab. It then shows on the order page and in the staff New order panel (a section name matching a menu tab joins that tab, any other name gets its own tab), and each one sold takes 1 off its stock. Leave the price empty for things only used inside dishes. The worker adds the `price`, `section` and `veg` columns to the live table itself.
 - When an item is at or below its warning level, every staff tab shows "hey! we running out of [item]". The default level is `lowStockAt` in `worker/config.js` (5); each item can set its own on the Inventory tab.
 - Stock counts are never shown to guests, only sold out or not.
 
