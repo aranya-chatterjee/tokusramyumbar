@@ -1,8 +1,7 @@
 // Table ordering: guests order from /order/?table=N, staff follow orders on /staff/
 import { CONFIG, nowLocal } from './config.js';
-import { CATEGORIES, MENU, MENU_BY_ID } from './menu.js';
 import { json, fail, isDate, clean, newCode, readBody } from './util.js';
-import { loadStock, stockOutIds, stockProblem, needsFor, orderStockStatements, statusStockStatements, lowStock, ENOUGH_STOCK, stockReady } from './inventory.js';
+import { loadStock, stockOutIds, stockProblem, needsFor, orderStockStatements, statusStockStatements, lowStock, ENOUGH_STOCK, stockReady, fullMenu } from './inventory.js';
 
 const STATUSES = ['new', 'preparing', 'served', 'paid', 'cancelled'];
 const tableNames = () => Array.from({ length: CONFIG.tables }, (_, i) => String(i + 1));
@@ -79,17 +78,17 @@ async function soldOutIds(env) {
 // Sold out = switched off by staff on the Menu tab, or out of stock on the Inventory tab
 async function unavailable(env) {
   const [off, stock] = await Promise.all([soldOutIds(env), loadStock(env)]);
-  return { off, stock, out: stockOutIds(stock) };
+  return { off, stock, out: stockOutIds(stock), menu: fullMenu(stock) };
 }
 
 export async function getMenu(env) {
-  const { off, out } = await unavailable(env);
+  const { off, out, menu } = await unavailable(env);
   return json({
     ok: true,
     tables: CONFIG.tables,
     gstPercent: CONFIG.gstPercent,
-    categories: CATEGORIES,
-    items: MENU.map((m) => ({ ...m, soldOut: off.has(m.id) || out.has(m.id) })),
+    categories: menu.categories,
+    items: menu.items.map((m) => ({ ...m, soldOut: off.has(m.id) || out.has(m.id) })),
   });
 }
 
@@ -103,7 +102,8 @@ async function readOrder(env, body, staff = false) {
   } else if (!(await validTable(env, table, body.key))) {
     return { error: fail('table_key', 'Please scan the QR code on your table to order. If it still does not work, ask a staff member.', 403) };
   }
-  const { off, stock } = await unavailable(env);
+  const { off, stock, menu } = await unavailable(env);
+  const MENU_BY_ID = menu.byId;
   const qty = new Map();
   for (const line of Array.isArray(body.items) ? body.items : []) {
     const item = MENU_BY_ID[line && line.id];
@@ -208,14 +208,14 @@ export async function staffOrders(env, url) {
     'SELECT id, code, table_no, name, note, source, status, total, created_at, updated_at FROM orders WHERE day = ? ORDER BY id'
   ).bind(day).all();
   const items = await itemsFor(env, results.map((r) => r.id));
-  const { off, stock, out } = await unavailable(env);
+  const { off, stock, out, menu } = await unavailable(env);
   return json({
     ok: true,
     date: day,
     orders: results.map((r) => ({ ...r, items: items[r.id] || [] })),
-    menu: MENU.map((m) => ({ id: m.id, cat: m.cat, name: m.name, price: m.price, soldOut: off.has(m.id), stockOut: out.has(m.id) })),
+    menu: menu.items.map((m) => ({ id: m.id, cat: m.cat, name: m.name, price: m.price, fromStock: !!m.fromStock, soldOut: off.has(m.id), stockOut: out.has(m.id) })),
     lowStock: lowStock(stock),
-    categories: CATEGORIES,
+    categories: menu.categories,
     tables: tableNames(),
     gstPercent: CONFIG.gstPercent,
   });
@@ -238,7 +238,7 @@ export async function setOrderStatus(env, request) {
 
 export async function setSoldOut(env, request) {
   const body = await readBody(request);
-  if (!body || !MENU_BY_ID[body.id]) return fail('item', 'Unknown dish.');
+  if (!body || !fullMenu(await loadStock(env)).byId[body.id]) return fail('item', 'Unknown dish.');
   await env.DB.prepare(body.soldOut ? 'INSERT OR IGNORE INTO sold_out (item_id) VALUES (?)' : 'DELETE FROM sold_out WHERE item_id = ?').bind(body.id).run();
   return json({ ok: true });
 }

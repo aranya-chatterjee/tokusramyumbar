@@ -104,6 +104,10 @@
     form.inv label { display: grid; gap: 4px; font-size: .8rem; color: var(--muted); }
     #invForm { scroll-margin-top: 80px; }
     form.inv .uses input:disabled { opacity: .4; }
+    form.inv fieldset.sell { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; align-items: end; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px 12px; margin: 0; background: #fff; }
+    form.inv fieldset.sell legend { font-weight: 600; padding: 0 4px; }
+    form.inv fieldset.sell .msg { grid-column: 1 / -1; margin: 0; }
+    .inv-row .onsale { color: var(--ink); font-weight: 600; }
     form.inv details { grid-column: 1 / -1; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; background: #fff; }
     form.inv summary { cursor: pointer; font-weight: 600; }
     form.inv .uses h3 { margin: 10px 0 4px; font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
@@ -253,6 +257,13 @@
           <label>Unit<input name="unit" maxlength="16" placeholder="packets" list="units"></label>
           <label>In stock<input name="qty" type="number" min="0" step="any" required value="0" inputmode="decimal"></label>
           <label>Warn at or below<input name="lowAt" type="number" min="0" step="any" inputmode="decimal" id="lowAtInput"></label>
+          <fieldset class="sell">
+            <legend>Sell it on the order menu</legend>
+            <p class="msg">Give it a price and it shows on the order page and in New order, and each one sold takes 1 off this stock. Leave the price empty for things only used inside dishes.</p>
+            <label>Price (₹, before GST)<input name="price" type="number" min="0" step="any" inputmode="decimal" placeholder="Not sold on its own"></label>
+            <label>Menu section<input name="section" maxlength="24" placeholder="More" list="sections"></label>
+            <label>Veg mark<select name="veg"><option value="">None</option><option value="veg">Veg</option><option value="nonveg">Non-veg</option></select></label>
+          </fieldset>
           <details>
             <summary>Dishes that use this <span id="usesCount"></span></summary>
             <p class="msg">Tick each dish made with this item and how much one plate uses. Each order takes that much off the stock, and the dish shows as sold out on the website and the order page when there isn't enough left for one more plate.</p>
@@ -263,6 +274,7 @@
             <button type="button" id="invCancel" hidden>Cancel edit</button>
           </div>
         </form>
+        <datalist id="sections"></datalist>
         <datalist id="units"><option value="packets"><option value="pcs"><option value="portions"><option value="slices"><option value="kg"><option value="g"><option value="litres"><option value="bottles"></datalist>
         <p class="msg" id="invMsg"></p>
       </section>
@@ -681,6 +693,7 @@
       inv = data;
       $('lowAtInput').placeholder = String(data.lowStockAt);
       renderLow(data.lowStock);
+      $('sections').replaceChildren(...(data.sections || []).map((s) => el('option', { value: s })));
       renderInventory();
       if (!$('invForm').elements.id.value && !$('usesList').dataset.ready) fillUses([]);
       $('invUpdated').textContent = '· updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -707,7 +720,8 @@
             el('div', {}, el('span', { className: 'who', textContent: it.name }),
               it.low ? el('span', { className: 'pill ' + (it.qty <= 0 ? 'cancelled' : 'no_show'), textContent: it.qty <= 0 ? 'out' : 'low' }) : ''),
             el('div', {}, el('span', { className: 'qty', textContent: qtyText(it.qty) }), ` ${it.unit} · warns at ${qtyText(warnAt)}`),
-            el('div', { className: 'meta', textContent: used.length ? 'Used in: ' + used.join(', ') : 'Not linked to a dish' })),
+            it.price ? el('div', { className: 'meta onsale', textContent: `On the order menu · ${rupees(it.price)} · ${it.section || 'More'}` }) : '',
+            el('div', { className: 'meta', textContent: used.length ? 'Used in: ' + used.join(', ') : it.price ? '' : 'Not linked to a dish and not on the order menu (add a price to sell it)' })),
           el('div', { className: 'actions' }, adj(-1), adj(1),
             el('button', { type: 'button', textContent: 'Restock', onclick: () => restock(it) }),
             el('button', { type: 'button', textContent: 'Edit', onclick: () => edit(it) }),
@@ -794,6 +808,7 @@
     function edit(it) {
       const f = $('invForm').elements;
       f.id.value = it.id; f.name.value = it.name; f.unit.value = it.unit; f.qty.value = qtyText(it.qty); f.lowAt.value = it.lowAt == null ? '' : qtyText(it.lowAt);
+      f.price.value = it.price == null ? '' : it.price; f.section.value = it.section || ''; f.veg.value = it.veg == null ? '' : it.veg ? 'veg' : 'nonveg';
       fillUses(it.uses);
       $('invFormTitle').textContent = 'Edit ' + it.name; $('invSave').textContent = 'Save changes'; $('invCancel').hidden = false;
       $('invMsg').textContent = '';
@@ -812,7 +827,7 @@
       const f = e.target.elements;
       const uses = [...$('usesList').querySelectorAll('label')].map((l) => l.querySelectorAll('input'))
         .filter(([box]) => box.checked).map(([box, amount]) => ({ item: box.value, per: amount.value }));
-      const body = { id: f.id.value || null, name: f.name.value, unit: f.unit.value, qty: f.qty.value, lowAt: f.lowAt.value, uses };
+      const body = { id: f.id.value || null, name: f.name.value, unit: f.unit.value, qty: f.qty.value, lowAt: f.lowAt.value, price: f.price.value, section: f.section.value, veg: f.veg.value || null, uses };
       $('invSave').disabled = true;
       try {
         const { data } = await call('/inventory', { method: 'POST', body: JSON.stringify(body) });
