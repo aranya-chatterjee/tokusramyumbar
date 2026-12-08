@@ -1,9 +1,9 @@
 // Inventory: stock items, which dishes use them, and the low-stock warning.
 // A dish linked to stock items shows as sold out once any of them can't cover one more plate.
 // Dishes with no links work as before (only the manual sold-out switch on the Menu tab).
-import { CONFIG } from './config.js';
+import { CONFIG, nowLocal, addDays } from './config.js';
 import { CATEGORIES, MENU, MENU_BY_ID } from './menu.js';
-import { json, fail, clean, readBody } from './util.js';
+import { json, fail, clean, readBody, isDate } from './util.js';
 
 const round = (n) => Math.round(n * 1000) / 1000;
 const num = (v) => (v === '' || v == null ? NaN : Number(v));
@@ -127,6 +127,63 @@ export function statusStockStatements(env, orderId) {
   return [...move('+', 0, isCancelled), ...move('-', 1, notCancelled)];
 }
 
+// ---- stock log: what came in and what was taken out, so staff can see had / added / used / left ----
+// Orders already record what they took (order_stock). Restocks, +/- taps and edited counts go in stock_moves.
+// The worker makes the table itself the first time, so no schema step is needed for it.
+let movesMade = false;
+async function ensureMoves(env) {
+  if (movesMade) return;
+  await env.DB.batch([
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS stock_moves (id INTEGER PRIMARY KEY AUTOINCREMENT, inv_id INTEGER NOT NULL, day TEXT NOT NULL,
+      kind TEXT NOT NULL, qty REAL NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))`),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS stock_moves_by_day ON stock_moves (day, inv_id)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)'),
+    // The first day the log was kept: before it, only usage is known, not restocks
+    env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('stock_log_since', ?)").bind(nowLocal().date),
+  ]);
+  movesMade = true;
+}
+
+// A statement that logs the change "new qty minus current qty" for one item. Put it in the same batch,
+// before the UPDATE that sets the new qty. newQty is SQL using the item's current qty column.
+function logMove(env, invId, kind, newQtySql, ...binds) {
+  return env.DB.prepare(
+    `INSERT INTO stock_moves (inv_id, day, kind, qty) SELECT id, ?, ?, ROUND((${newQtySql}) - qty, 3) FROM inventory WHERE id = ? AND ROUND((${newQtySql}) - qty, 3) != 0`
+  ).bind(nowLocal().date, kind, ...binds, invId, ...binds);
+}
+
+// For each stock item over the days from..to: had at the start, added (restocks), removed (waste or fixed counts),
+// used by orders, and left at the end. Worked back from today's count, so it always adds up to the live stock.
+export async function stockReport(env, url) {
+  if (!(await stockReady(env))) return notReady();
+  await ensureMoves(env);
+  const to = url.searchParams.get('to') || nowLocal().date;
+  let days = parseInt(url.searchParams.get('days'), 10);
+  if (!isDate(to)) return fail('date', 'Pick a valid date.');
+  if (!(days >= 1 && days <= 92)) days = 1;
+  const from = addDays(to, 1 - days);
+  const [inv, used, moves, since] = await env.DB.batch([
+    env.DB.prepare('SELECT id, name, unit, qty FROM inventory ORDER BY name COLLATE NOCASE'),
+    // Stock taken by orders, by item: in the range, and after it (to work back to the range's end)
+    env.DB.prepare(`SELECT s.inv_id, SUM(CASE WHEN o.day BETWEEN ?1 AND ?2 THEN s.qty ELSE 0 END) AS inr, SUM(CASE WHEN o.day > ?2 THEN s.qty ELSE 0 END) AS after
+      FROM order_stock s JOIN orders o ON o.id = s.order_id WHERE s.returned = 0 AND o.day >= ?1 GROUP BY s.inv_id`).bind(from, to),
+    env.DB.prepare(`SELECT inv_id, SUM(CASE WHEN day BETWEEN ?1 AND ?2 AND qty > 0 THEN qty ELSE 0 END) AS added,
+      SUM(CASE WHEN day BETWEEN ?1 AND ?2 AND qty < 0 THEN -qty ELSE 0 END) AS removed, SUM(CASE WHEN day > ?2 THEN qty ELSE 0 END) AS after
+      FROM stock_moves WHERE day >= ?1 GROUP BY inv_id`).bind(from, to),
+    env.DB.prepare("SELECT value FROM settings WHERE key = 'stock_log_since'"),
+  ]);
+  const u = Object.fromEntries(used.results.map((r) => [r.inv_id, r]));
+  const m = Object.fromEntries(moves.results.map((r) => [r.inv_id, r]));
+  const logSince = since.results[0] ? since.results[0].value : nowLocal().date;
+  const items = inv.results.map((it) => {
+    const uu = u[it.id] || {}, mm = m[it.id] || {};
+    const usedIn = round(uu.inr || 0), added = round(mm.added || 0), removed = round(mm.removed || 0);
+    const left = round(Math.max(0, it.qty + (uu.after || 0) - (mm.after || 0)));
+    return { id: it.id, name: it.name, unit: it.unit, had: round(left - added + removed + usedIn), added, removed, used: usedIn, left };
+  });
+  return json({ ok: true, from, to, days, logSince, complete: from >= logSince, items });
+}
+
 // ---- staff routes ----
 
 function view(stock) {
@@ -176,15 +233,20 @@ export async function saveItem(env, request) {
       uses.set(u.item, round(per));
     }
   }
+  await ensureMoves(env);
   try {
     let invId = id;
     if (id === null) {
       const row = await env.DB.prepare('INSERT INTO inventory (name, unit, qty, low_at) VALUES (?, ?, ?, ?) RETURNING id')
         .bind(name, unit, round(qty), low === null ? null : round(low)).first();
       invId = row.id;
+      if (qty > 0) await env.DB.prepare('INSERT INTO stock_moves (inv_id, day, kind, qty) VALUES (?, ?, ?, ?)').bind(invId, nowLocal().date, 'new', round(qty)).run();
     } else {
-      const res = await env.DB.prepare("UPDATE inventory SET name = ?, unit = ?, qty = ?, low_at = ?, updated_at = datetime('now') WHERE id = ?")
-        .bind(name, unit, round(qty), low === null ? null : round(low), id).run();
+      const [, res] = await env.DB.batch([
+        logMove(env, id, 'count', '?', round(qty)),
+        env.DB.prepare("UPDATE inventory SET name = ?, unit = ?, qty = ?, low_at = ?, updated_at = datetime('now') WHERE id = ?")
+          .bind(name, unit, round(qty), low === null ? null : round(low), id),
+      ]);
       if (!res.meta.changes) return fail('missing', 'No such stock item. Refresh the page.', 404);
     }
     if (uses) {
@@ -207,8 +269,12 @@ export async function adjustItem(env, request) {
   const delta = num(body && body.delta);
   if (!body || !Number.isInteger(+body.id)) return fail('missing', 'No such stock item.', 404);
   if (!(Math.abs(delta) > 0 && Math.abs(delta) <= MAX_QTY)) return fail('delta', 'Give a number to add or take away.');
-  const row = await env.DB.prepare("UPDATE inventory SET qty = MAX(0, ROUND(qty + ?, 3)), updated_at = datetime('now') WHERE id = ? RETURNING qty")
-    .bind(delta, +body.id).first();
+  await ensureMoves(env);
+  const [, res] = await env.DB.batch([
+    logMove(env, +body.id, delta > 0 ? 'restock' : 'remove', 'MAX(0, ROUND(qty + ?, 3))', delta),
+    env.DB.prepare("UPDATE inventory SET qty = MAX(0, ROUND(qty + ?, 3)), updated_at = datetime('now') WHERE id = ? RETURNING qty").bind(delta, +body.id),
+  ]);
+  const row = res.results[0];
   if (!row) return fail('missing', 'No such stock item. Refresh the page.', 404);
   return json({ ok: true, qty: row.qty });
 }
@@ -234,8 +300,12 @@ export async function setupFromMenu(env, request) {
   const linked = new Set(stock.links.map((l) => l.item_id));
   const todo = MENU.filter((m) => !linked.has(m.id));
   if (!todo.length) return json({ ok: true, added: 0 });
+  await ensureMoves(env);
+  const day = nowLocal().date;
   await env.DB.batch(todo.flatMap((m) => [
     env.DB.prepare('INSERT OR IGNORE INTO inventory (name, unit, qty) VALUES (?, ?, ?)').bind(m.name, m.cat === 'addons' ? 'portions' : 'packets', round(qty)),
+    env.DB.prepare(`INSERT INTO stock_moves (inv_id, day, kind, qty) SELECT id, ?, 'new', qty FROM inventory WHERE name = ? AND qty > 0
+      AND NOT EXISTS (SELECT 1 FROM stock_moves WHERE inv_id = inventory.id)`).bind(day, m.name),
     env.DB.prepare('INSERT OR IGNORE INTO menu_stock (item_id, inv_id, per) SELECT ?, id, 1 FROM inventory WHERE name = ?').bind(m.id, m.name),
   ]));
   return json({ ok: true, added: todo.length });

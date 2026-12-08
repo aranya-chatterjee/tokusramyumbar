@@ -122,6 +122,41 @@
     .menu-list button.stockout { background: #fff1db; color: #6b3d00; border-color: #f0c987; }
     @media (max-width: 560px) { .inv-row { grid-template-columns: minmax(0, 1fr); } .inv-row .actions { justify-content: flex-start; } }
     @media (max-width: 820px) { .board { grid-template-columns: minmax(0, 1fr); } }
+    /* New order typed in by staff, for guests who can't scan the QR */
+    #newOrder { scroll-margin-top: 80px; }
+    #newOrder .no-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 4px; }
+    #newOrder .no-head h2 { margin: 0; }
+    #newOrder .no-label { margin: 14px 0 6px; font-size: .8rem; color: var(--muted); font-weight: 600; }
+    #noTables button { min-width: 44px; }
+    #noTables button.takeaway { font-weight: 600; }
+    .no-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-top: 12px; }
+    .no-fields label { display: grid; gap: 4px; font-size: .8rem; color: var(--muted); }
+    .no-menu { display: grid; gap: 2px; margin-top: 6px; }
+    .no-menu h3 { margin: 12px 0 4px; font-size: .8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+    .no-dish { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+    .no-dish .nm { flex: 1 1 auto; min-width: 0; }
+    .no-dish .nm small { color: var(--muted); margin-left: 6px; }
+    .no-dish.off .nm { color: var(--muted); text-decoration: line-through; }
+    .no-dish.picked { background: #fff1f4; }
+    .stepper { display: flex; align-items: center; gap: 4px; }
+    .stepper button { width: 36px; height: 36px; padding: 0; font-size: 1.1rem; font-weight: 700; }
+    .stepper b { min-width: 24px; text-align: center; font-variant-numeric: tabular-nums; }
+    .no-foot { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin: 14px -16px -16px; padding: 12px 16px; background: var(--ink); color: var(--cream); border-radius: 0 0 16px 16px; }
+    .no-foot .sum { font-weight: 700; font-variant-numeric: tabular-nums; }
+    .no-foot small { display: block; font-weight: 400; opacity: .75; }
+    .no-foot .btns { display: flex; gap: 8px; }
+    .no-foot button:not(.primary) { background: transparent; color: var(--cream); border-color: rgba(255,255,255,.3); }
+    .od__by { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; background: #efe7f7; color: #5b3a85; border-radius: 999px; padding: 1px 7px; margin-left: 6px; vertical-align: 2px; }
+    /* Had / added / used / left report on the Inventory tab */
+    .use-wrap { overflow-x: auto; margin-top: 12px; }
+    table.use { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    table.use th, table.use td { padding: 8px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    table.use th { font-size: .75rem; color: var(--muted); font-weight: 600; }
+    table.use th:first-child, table.use td:first-child { text-align: left; white-space: normal; min-width: 9rem; }
+    table.use td small { color: var(--muted); }
+    table.use td.used { font-weight: 800; color: var(--crimson); }
+    table.use td.zero { color: var(--muted); font-weight: 400; }
+    table.use tfoot td { font-weight: 700; border-bottom: 0; }
     #login { max-width: 360px; margin: 12vh auto; text-align: center; }
     #login form { display: grid; gap: 10px; }
     @media (max-width: 560px) { .bk { grid-template-columns: minmax(0, 1fr); } .bk .actions { justify-content: flex-start; } }
@@ -161,11 +196,34 @@
         <div class="topbar">
           <div class="totals" id="orderTotals"></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="primary" id="newOrderBtn" aria-expanded="false" aria-controls="newOrder">+ New order</button>
             <button type="button" id="soundBtn" aria-pressed="false">Sound off</button>
           </div>
         </div>
         <div class="tables" id="tableChips"></div>
         <div class="bill" id="bill" hidden></div>
+      </section>
+      <section class="card" id="newOrder" hidden aria-label="New order">
+        <div class="no-head">
+          <h2>New order <span class="empty" style="font-weight:400">for a guest who can't scan the QR</span></h2>
+          <button type="button" id="noClose">Close</button>
+        </div>
+        <p class="no-label">Who is it for?</p>
+        <div class="tables" id="noTables" style="margin-top:0"></div>
+        <div class="no-fields">
+          <label>Guest name (optional)<input id="noName" maxlength="40" placeholder="Name or phone for takeaway"></label>
+          <label>Note for the kitchen (optional)<input id="noNote" maxlength="200" placeholder="Less spicy, no egg..."></label>
+          <label>Find a dish<input type="search" id="noSearch" placeholder="Search the menu"></label>
+        </div>
+        <div class="no-menu" id="noMenu"></div>
+        <p class="msg" id="noMsg" role="status"></p>
+        <div class="no-foot">
+          <span class="sum" id="noSum">No dishes yet</span>
+          <span class="btns">
+            <button type="button" id="noClear">Clear</button>
+            <button type="button" class="primary" id="noPlace" disabled>Place order</button>
+          </span>
+        </div>
       </section>
       <div class="board" id="board">
         <section class="col new"><h2>New <span id="cNew"></span></h2><div id="colNew"></div></section>
@@ -218,6 +276,15 @@
           <button type="button" class="primary" id="invSetupBtn">Make one stock item per dish</button>
         </div>
         <div id="invList" style="margin-top:12px"></div>
+      </section>
+      <section class="card" id="useCard">
+        <div class="topbar">
+          <h2 style="margin:0">Had and used <span class="empty" id="useRange"></span></h2>
+          <div class="tables" id="useDays" style="margin:0"></div>
+        </div>
+        <p class="msg" id="useNote">For the date picked at the top. Had = in stock at the start, Added = restocks, Used = taken by orders (cancelled ones put back), Removed = taken away by hand or a count fixed down, Left = at the end.</p>
+        <input type="search" id="useSearch" placeholder="Search stock" aria-label="Search the report" style="margin-top:4px">
+        <div class="use-wrap" id="useTable"></div>
       </section>
     </main>
 
@@ -364,7 +431,7 @@
       await loadOrders();
       if (view === 'bookings') await loadBookings();
       if (view === 'reviews') await loadReviews();
-      if (view === 'inventory') await loadInventory();
+      if (view === 'inventory') { await loadInventory(); await loadUsage(); }
     }
 
     // ---- orders ----
@@ -372,7 +439,8 @@
     // Bills: item total plus GST, rounded to the paisa
     const gstOf = (sum) => Math.round(sum * (od?.gstPercent ?? 5)) / 100;
     const withGst = (sum) => sum + gstOf(sum);
-    const tableName = (t) => 'Table ' + t;
+    const tableName = (t) => t === 'takeaway' ? 'Takeaway' : 'Table ' + t;
+    const tableOrder = (a, b) => (a === 'takeaway') - (b === 'takeaway') || a - b;
     const ago = (sqlTime) => {
       const mins = Math.max(0, Math.round((Date.now() - Date.parse(sqlTime.replace(' ', 'T') + 'Z')) / 60000));
       return mins < 1 ? 'just now' : mins < 60 ? `${mins} min ago` : `${Math.floor(mins / 60)} h ${mins % 60} min ago`;
@@ -400,7 +468,7 @@
         const { data } = await call('/orders?date=' + $('day').value);
         if (!data.ok) return;
         $('login').hidden = true; $('app').hidden = false;
-        od = data; renderOrders(); renderMenuList(); renderLow(data.lowStock || []);
+        od = data; renderOrders(); renderMenuList(); renderLow(data.lowStock || []); if (!$('newOrder').hidden) renderNewOrder();
       } catch (e) { if (e.message !== 'pin') $('orderTotals').textContent = 'Offline, retrying...'; }
     }
 
@@ -408,7 +476,7 @@
       const isNew = !firstOrders && !seenOrders.has(o.id);
       const next = { new: ['Start preparing', 'preparing'], preparing: ['Served', 'served'], served: ['Paid', 'paid'] }[o.status];
       const card = el('article', { className: 'od' + (isNew ? ' is-new' : '') },
-        el('div', { className: 'od__head' }, el('span', { className: 'od__table', textContent: tableName(o.table_no) }),
+        el('div', { className: 'od__head' }, el('span', { className: 'od__table' }, tableName(o.table_no), o.source === 'staff' ? el('span', { className: 'od__by', textContent: 'by staff' }) : ''),
           el('span', { className: 'od__meta', textContent: `${o.code} · ${ago(o.created_at)}${o.name ? ' · ' + o.name : ''}` })),
         el('ul', {}, ...o.items.map((i) => el('li', {}, el('b', { textContent: i.qty + '×' }), ' ' + i.name))));
       if (o.note) card.append(el('div', { className: 'od__note', textContent: o.note }));
@@ -435,7 +503,7 @@
       // one chip per table with an open bill
       const bills = new Map();
       open.forEach((o) => bills.set(o.table_no, (bills.get(o.table_no) || 0) + o.total));
-      const tables = [...bills.keys()].sort((a, b) => a - b);
+      const tables = [...bills.keys()].sort(tableOrder);
       if (tableFilter && !bills.has(tableFilter)) tableFilter = '';
       $('tableChips').replaceChildren(
         el('button', { type: 'button', className: tableFilter ? '' : 'on', textContent: 'All tables', onclick: () => { tableFilter = ''; renderOrders(); } }),
@@ -478,6 +546,78 @@
       if (!data.ok) alert(data.message || 'That did not save. Try again.');
       loadOrders();
     }
+
+    // ---- new order typed in by staff ----
+    // The basket lives here, so the board refreshing every 10 s doesn't wipe it
+    const draft = { table: '', qty: new Map(), search: '' };
+    function openNewOrder(open) {
+      $('newOrder').hidden = !open;
+      $('newOrderBtn').setAttribute('aria-expanded', String(open));
+      $('newOrderBtn').textContent = open ? 'Close new order' : '+ New order';
+      if (open) { renderNewOrder(); $('newOrder').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    }
+    $('newOrderBtn').onclick = () => openNewOrder($('newOrder').hidden);
+    $('noClose').onclick = () => openNewOrder(false);
+    $('noSearch').addEventListener('input', (e) => { draft.search = e.target.value.trim().toLowerCase(); renderNewOrder(); });
+    $('noClear').onclick = () => { draft.table = ''; draft.qty.clear(); $('noName').value = ''; $('noNote').value = ''; $('noMsg').textContent = ''; renderNewOrder(); };
+
+    function renderNewOrder() {
+      if (!od) return;
+      const busy = new Set(od.orders.filter((o) => ['new', 'preparing', 'served'].includes(o.status)).map((o) => o.table_no));
+      $('noTables').replaceChildren(...[...od.tables, 'takeaway'].map((t) => el('button', {
+        type: 'button', className: (draft.table === t ? 'on' : '') + (t === 'takeaway' ? ' takeaway' : ''),
+        textContent: t === 'takeaway' ? 'Takeaway' : t, title: busy.has(t) ? 'Has an open bill' : '',
+        ariaPressed: String(draft.table === t), ariaLabel: tableName(t) + (busy.has(t) ? ', has an open bill' : ''),
+        onclick: () => { draft.table = t; renderNewOrder(); } }, busy.has(t) && t !== 'takeaway' ? ' •' : '')));
+      const q = draft.search;
+      const dishOff = (m) => m.soldOut || m.stockOut;
+      $('noMenu').replaceChildren(...od.categories.flatMap((c) => {
+        const dishes = od.menu.filter((m) => m.cat === c.id && (!q || m.name.toLowerCase().includes(q)));
+        if (!dishes.length) return [];
+        return [el('h3', { textContent: c.name }), ...dishes.map((m) => {
+          const n = draft.qty.get(m.id) || 0;
+          const set = (v) => { if (v > 0) draft.qty.set(m.id, Math.min(20, v)); else draft.qty.delete(m.id); renderNewOrder(); };
+          return el('div', { className: 'no-dish' + (dishOff(m) ? ' off' : '') + (n ? ' picked' : '') },
+            el('span', { className: 'nm' }, m.name, el('small', { textContent: dishOff(m) ? 'sold out' : rupees(m.price) })),
+            el('span', { className: 'stepper' },
+              el('button', { type: 'button', textContent: '−', disabled: !n, ariaLabel: 'One less ' + m.name, onclick: () => set(n - 1) }),
+              el('b', { textContent: n || '' }),
+              el('button', { type: 'button', textContent: '+', disabled: dishOff(m), ariaLabel: 'One more ' + m.name, onclick: () => set(n + 1) })));
+        })];
+      }));
+      if (!$('noMenu').children.length) $('noMenu').append(el('p', { className: 'empty', textContent: 'No dish matches.' }));
+      const byId = Object.fromEntries(od.menu.map((m) => [m.id, m]));
+      const picked = [...draft.qty].filter(([id]) => byId[id]);
+      const count = picked.reduce((s, [, n]) => s + n, 0);
+      const sum = picked.reduce((s, [id, n]) => s + byId[id].price * n, 0);
+      $('noSum').replaceChildren(count
+        ? el('span', {}, `${draft.table ? tableName(draft.table) : 'No table picked'} · ${count} ${count === 1 ? 'dish' : 'dishes'} · ${rupees(withGst(sum))}`,
+          el('small', { textContent: `Items ${rupees(sum)} + GST ${od.gstPercent ?? 5}% ${rupees(gstOf(sum))}` }))
+        : 'No dishes yet');
+      $('noPlace').disabled = !count || !draft.table;
+      $('noPlace').textContent = !draft.table && count ? 'Pick a table first' : 'Place order';
+    }
+
+    $('noPlace').onclick = async () => {
+      const body = { table: draft.table, name: $('noName').value, note: $('noNote').value, items: [...draft.qty].map(([id, qty]) => ({ id, qty })) };
+      $('noPlace').disabled = true;
+      try {
+        const { data } = await call('/order', { method: 'POST', body: JSON.stringify(body) });
+        if (data.ok) {
+          $('noMsg').className = 'msg'; $('noMsg').textContent = `Placed ${data.code} for ${tableName(data.table)}. It's in New below.`;
+          draft.table = ''; draft.qty.clear(); $('noName').value = ''; $('noNote').value = '';
+          // New orders always land on today's board
+          if ($('day').value !== localToday()) { $('day').value = localToday(); firstLoad = true; firstOrders = true; }
+          await loadOrders();
+        } else {
+          $('noMsg').className = 'msg err'; $('noMsg').textContent = data.message || 'That did not go through. Try again.';
+          (data.soldOut || []).forEach((id) => draft.qty.delete(id));
+          await loadOrders();
+        }
+      } catch (e) {
+        if (e.message !== 'pin') { $('noMsg').className = 'msg err'; $('noMsg').textContent = 'No connection. The order was not placed; try again.'; }
+      } finally { renderNewOrder(); }
+    };
 
     // ---- rating wall ----
     let reviewFilter = '';
@@ -575,10 +715,47 @@
       }));
     }
 
+    // ---- had and used report ----
+    let useDays = 1, useSearch = '', useData = null;
+    try { useDays = +sessionStorage.getItem('tokusUseDays') || 1; } catch {}
+    const useChoices = [[1, 'Day'], [7, '7 days'], [30, '30 days']];
+    async function loadUsage() {
+      let data;
+      try { ({ data } = await call(`/stock-report?to=${$('day').value}&days=${useDays}`)); }
+      catch (e) { return; }
+      if (!data.ok) { $('useTable').replaceChildren(el('p', { className: 'empty', textContent: data.message || 'Could not load the report.' })); return; }
+      useData = data; renderUsage();
+    }
+    function renderUsage() {
+      const d = useData;
+      $('useDays').replaceChildren(...useChoices.map(([n, label]) => el('button', { type: 'button', className: useDays === n ? 'on' : '', textContent: label,
+        onclick: () => { useDays = n; try { sessionStorage.setItem('tokusUseDays', n); } catch {} loadUsage(); } })));
+      const nice = (x) => new Date(x + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+      $('useRange').textContent = '· ' + (d.from === d.to ? nice(d.to) : `${nice(d.from)} to ${nice(d.to)}`);
+      const q = useSearch.toLowerCase();
+      const items = d.items.filter((it) => !q || it.name.toLowerCase().includes(q)).sort((a, b) => (b.used - a.used) || a.name.localeCompare(b.name));
+      if (!d.items.length) { $('useTable').replaceChildren(el('p', { className: 'empty', textContent: 'No stock items yet.' })); return; }
+      const cell = (v, cls = '') => el('td', { className: cls + (v ? '' : ' zero'), textContent: v ? qtyText(v) : '–' });
+      const rows = items.map((it) => el('tr', {},
+        el('td', {}, it.name, ' ', el('small', { textContent: it.unit })),
+        // Before the log started, restocks and removals are unknown, so those would be guesses
+        el('td', { textContent: d.complete ? qtyText(it.had) : '?' }), d.complete ? cell(it.added) : el('td', { className: 'zero', textContent: '?' }), cell(it.used, 'used'), d.complete ? cell(it.removed) : el('td', { className: 'zero', textContent: '?' }), el('td', { textContent: qtyText(it.left) })));
+      const head = el('thead', {}, el('tr', {}, ...['Item', 'Had', 'Added', 'Used', 'Removed', 'Left'].map((h) => el('th', { textContent: h }))));
+      const parts = [head, el('tbody', {}, ...(rows.length ? rows : [el('tr', {}, el('td', { colSpan: 6, className: 'zero', textContent: 'Nothing matches.' }))]))];
+      $('useTable').replaceChildren(el('table', { className: 'use' }, ...parts));
+      const why = $('useNote').dataset.why || ($('useNote').dataset.why = $('useNote').textContent);
+      $('useNote').className = 'msg'; $('useNote').textContent = why;
+      if (!d.complete) {
+        $('useNote').textContent = `Restocks are only recorded from ${nice(d.logSince)}, so Had, Added and Removed show ? for ranges that start before it. Used and Left are always right.`;
+        $('useNote').className = 'msg err';
+      }
+    }
+    $('useSearch').addEventListener('input', (e) => { useSearch = e.target.value.trim(); if (useData) renderUsage(); });
+
     async function adjust(it, delta) {
       const { data } = await call('/inventory-adjust', { method: 'POST', body: JSON.stringify({ id: it.id, delta }) });
       if (!data.ok) alert(data.message || 'That did not save. Try again.');
-      await loadInventory(); loadOrders();
+      await loadInventory(); loadUsage(); loadOrders();
     }
 
     async function restock(it) {
@@ -641,7 +818,7 @@
         const { data } = await call('/inventory', { method: 'POST', body: JSON.stringify(body) });
         $('invMsg').textContent = data.ok ? (body.id ? `Saved ${body.name}.` : `Added ${body.name}.`) : data.message;
         $('invMsg').className = 'msg' + (data.ok ? '' : ' err');
-        if (data.ok) { resetForm(); await loadInventory(); loadOrders(); }
+        if (data.ok) { resetForm(); await loadInventory(); loadUsage(); loadOrders(); }
       } finally { $('invSave').disabled = false; }
     });
 
