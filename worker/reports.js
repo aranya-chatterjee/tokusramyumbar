@@ -4,6 +4,7 @@
 import { CONFIG, nowLocal, addDays } from './config.js';
 import { json, fail, isDate, readBody } from './util.js';
 import { loadStock, fullMenu } from './inventory.js';
+import { ensurePay, METHODS } from './payments.js';
 
 const MAX_DAYS = 366;
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -33,7 +34,10 @@ function readRange(url) {
 // orderRows: [{ day, hour, table_no, source, status, n, sales }]  (one row per group)
 // dishRows:  [{ item_id, name, qty, sales }]                       (paid orders only)
 // menu:      { categories, items } from fullMenu()
-export function summarise({ from, to, orderRows, dishRows, menu, costs = {}, bookingRows = [], reviews = null, prev = null, gstPercent = CONFIG.gstPercent }) {
+// payDayRows: [{ day, method, amount, bills }] from paid bills (by the day they were paid)
+// billSum: { n, roundOff, total }; unrecorded: { n, sales } = paid orders with no bill (marked paid before payments were recorded)
+export function summarise({ from, to, orderRows, dishRows, menu, costs = {}, bookingRows = [], reviews = null, prev = null, gstPercent = CONFIG.gstPercent,
+  payDayRows = [], billSum = { n: 0, roundOff: 0, total: 0 }, unrecorded = { n: 0, sales: 0 } }) {
   const gst = (s) => r2((s * gstPercent) / 100);
   const paid = orderRows.filter((r) => r.status === 'paid');
   const sum = (rows, k) => rows.reduce((s, r) => s + (r[k] || 0), 0);
@@ -53,7 +57,20 @@ export function summarise({ from, to, orderRows, dishRows, menu, costs = {}, boo
     if (r.status === 'paid') { d.sales += r.sales; d.orders += r.n; }
     if (r.status === 'cancelled') d.cancelled += r.n;
   });
-  byDay.forEach((d) => { d.gst = gst(d.sales); d.gross = r2(d.sales + d.gst); });
+  byDay.forEach((d) => { d.gst = gst(d.sales); d.gross = r2(d.sales + d.gst); METHODS.forEach((m) => { d[m] = 0; }); });
+  payDayRows.forEach((r) => { const d = byDay[dayIdx[r.day]]; if (d && r.method in d) d[r.method] = r2(d[r.method] + r.amount); });
+
+  // How the money came in: cash / UPI / card, from bills paid in the range
+  const methods = METHODS.map((m) => {
+    const rows = payDayRows.filter((r) => r.method === m);
+    return { method: m, amount: r2(rows.reduce((t, r) => t + r.amount, 0)), bills: rows.reduce((t, r) => t + r.bills, 0) };
+  });
+  const payments = {
+    methods,
+    collected: r2(methods.reduce((t, m) => t + m.amount, 0)),
+    bills: billSum.n, roundOff: r2(billSum.roundOff),
+    unrecordedOrders: unrecorded.n, unrecordedGross: r2(unrecorded.sales + gst(unrecorded.sales)),
+  };
 
   const byHour = Array.from({ length: 24 }, (_, h) => ({ hour: h, sales: 0, orders: 0 }));
   paid.forEach((r) => { const h = byHour[r.hour]; if (h) { h.sales += r.sales; h.orders += r.n; } });
@@ -135,6 +152,7 @@ export function summarise({ from, to, orderRows, dishRows, menu, costs = {}, boo
     dishes: dishList, byCategory,
     bookings,
     reviews,
+    payments,
   };
 }
 
@@ -147,14 +165,19 @@ export async function report(env, url) {
   const { from, to, error } = readRange(url);
   if (error) return error;
   await ensureCosts(env);
+  await ensurePay(env);
   const len = daysBetween(from, to);
   const pFrom = addDays(from, -len), pTo = addDays(from, -1);
-  const [o, d, b, p, c] = await env.DB.batch([
+  const [o, d, b, p, c, pd, bs, un] = await env.DB.batch([
     env.DB.prepare(ORDER_GROUPS).bind(from, to),
     env.DB.prepare(DISH_GROUPS).bind(from, to),
     env.DB.prepare('SELECT status, COUNT(*) AS n, SUM(guests) AS guests FROM bookings WHERE date BETWEEN ? AND ? GROUP BY status').bind(from, to),
     env.DB.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(total), 0) AS sales FROM orders WHERE day BETWEEN ? AND ? AND status = 'paid'").bind(pFrom, pTo),
     env.DB.prepare('SELECT item_id, cost FROM dish_cost'),
+    env.DB.prepare(`SELECT b.day, bp.method, SUM(bp.amount) AS amount, COUNT(DISTINCT b.id) AS bills FROM bill_payments bp JOIN bills b ON b.id = bp.bill_id
+      WHERE b.day BETWEEN ? AND ? AND b.status = 'paid' GROUP BY b.day, bp.method`).bind(from, to),
+    env.DB.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(round_off), 0) AS roundOff, COALESCE(SUM(total), 0) AS total FROM bills WHERE day BETWEEN ? AND ? AND status = 'paid'").bind(from, to),
+    env.DB.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(total), 0) AS sales FROM orders WHERE day BETWEEN ? AND ? AND status = 'paid' AND bill_id IS NULL").bind(from, to),
   ]);
   let reviews = null;
   try {
@@ -167,6 +190,7 @@ export async function report(env, url) {
     prev: { ...p.results[0], from: pFrom, to: pTo },
     costs: Object.fromEntries(c.results.map((r) => [r.item_id, r.cost])),
     menu, reviews,
+    payDayRows: pd.results, billSum: bs.results[0], unrecorded: un.results[0],
   }));
 }
 
@@ -187,17 +211,20 @@ export async function reportCsv(env, url) {
   const kind = url.searchParams.get('kind') || 'orders';
   let rows;
   if (kind === 'orders') {
+    await ensurePay(env);
     const { results } = await env.DB.prepare(
       `SELECT o.code, o.day, o.created_at, o.table_no, o.source, o.status, o.name, o.total,
-         (SELECT group_concat(qty || ' x ' || name, '; ') FROM order_items WHERE order_id = o.id) AS items
+         (SELECT group_concat(qty || ' x ' || name, '; ') FROM order_items WHERE order_id = o.id) AS items,
+         (SELECT code FROM bills WHERE id = o.bill_id) AS bill,
+         (SELECT group_concat(upper(method) || ' ' || (CASE WHEN amount = CAST(amount AS INTEGER) THEN CAST(amount AS INTEGER) ELSE amount END), ' + ') FROM bill_payments WHERE bill_id = o.bill_id) AS paid_by
        FROM orders o WHERE o.day BETWEEN ? AND ? ORDER BY o.id`
     ).bind(from, to).all();
-    rows = [['Date', 'Time (IST)', 'Order', 'Table', 'Taken by', 'Status', 'Guest', 'Items', 'Item total (Rs)', `GST ${CONFIG.gstPercent}% (Rs)`, 'Bill total (Rs)']];
+    rows = [['Date', 'Time (IST)', 'Order', 'Table', 'Taken by', 'Status', 'Guest', 'Items', 'Item total (Rs)', `GST ${CONFIG.gstPercent}% (Rs)`, 'Bill total (Rs)', 'Bill', 'Bill paid by (whole bill, rounded)']];
     results.forEach((r) => {
       const counted = r.status === 'paid';
       const g = counted ? gstOn(r.total) : 0;
       rows.push([r.day, istTime(r.created_at), r.code, r.table_no === 'takeaway' ? 'Takeaway' : r.table_no, r.source === 'staff' ? 'Staff' : 'QR', r.status,
-        r.name, r.items || '', counted ? r.total : 0, g, counted ? r2(r.total + g) : 0]);
+        r.name, r.items || '', counted ? r.total : 0, g, counted ? r2(r.total + g) : 0, r.bill || '', counted ? (r.paid_by || 'not recorded') : '']);
     });
     rows.push([]);
     rows.push(['Only paid orders count in the money columns. Cancelled and unpaid orders are listed with 0.']);
@@ -206,10 +233,12 @@ export async function reportCsv(env, url) {
     const data = await res.json();
     if (!data.ok) return res;
     if (kind === 'days') {
-      rows = [['Date', 'Paid orders', 'Item total (Rs)', `GST ${CONFIG.gstPercent}% (Rs)`, 'Total with GST (Rs)', 'Cancelled orders']];
-      data.byDay.forEach((d) => rows.push([d.day, d.orders, d.sales, d.gst, d.gross, d.cancelled]));
-      const s = data.summary;
-      rows.push(['Total', s.orders, s.sales, s.gst, s.gross, s.cancelled]);
+      rows = [['Date', 'Paid orders', 'Item total (Rs)', `GST ${CONFIG.gstPercent}% (Rs)`, 'Total with GST (Rs)', 'Cancelled orders', 'Cash in (Rs)', 'UPI in (Rs)', 'Card in (Rs)']];
+      data.byDay.forEach((d) => rows.push([d.day, d.orders, d.sales, d.gst, d.gross, d.cancelled, d.cash, d.upi, d.card]));
+      const s = data.summary, m = Object.fromEntries(data.payments.methods.map((x) => [x.method, x.amount]));
+      rows.push(['Total', s.orders, s.sales, s.gst, s.gross, s.cancelled, m.cash, m.upi, m.card]);
+      rows.push([]);
+      rows.push(['Cash / UPI / Card are what came in on bills paid that day, rounded to the rupee.']);
     } else {
       rows = [['Dish', 'Section', 'Sold', 'Sales before GST (Rs)', 'Cost per plate (Rs)', 'Profit (Rs)', 'Margin %']];
       data.dishes.forEach((d) => rows.push([d.name, d.catName, d.qty, d.sales, d.cost ?? '', d.profit ?? '', d.margin ?? '']));

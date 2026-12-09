@@ -6,6 +6,7 @@ import * as orders from './orders.js';
 import * as reviews from './reviews.js';
 import * as inventory from './inventory.js';
 import * as reports from './reports.js';
+import * as payments from './payments.js';
 
 const ACTIVE = "status IN ('confirmed', 'arrived')";
 
@@ -216,6 +217,7 @@ export default {
           // A guest who can't scan the QR tells staff their order, and staff type it in here
           case 'POST /api/staff/order': return (await orders.placeOrder(env, request, { staff: true })).response;
           case 'POST /api/staff/order-status': return await orders.setOrderStatus(env, request);
+          case 'POST /api/staff/pay': return await payments.pay(env, request);
           case 'POST /api/staff/sold-out': return await orders.setSoldOut(env, request);
           case 'GET /api/staff/table-links': return await orders.tableLinks(env);
           case 'GET /api/staff/reviews': return await reviews.staffReviews(env, url);

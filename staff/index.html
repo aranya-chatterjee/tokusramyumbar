@@ -165,6 +165,27 @@
     table.use tfoot td { font-weight: 700; border-bottom: 0; }
     #login { max-width: 360px; margin: 12vh auto; text-align: center; }
     #login form { display: grid; gap: 10px; }
+    /* Pay sheet: how a bill was paid */
+    .pay-back { position: fixed; inset: 0; z-index: 10; background: rgba(28,20,22,.55); display: flex; align-items: flex-end; justify-content: center; }
+    .pay { width: min(520px, 100%); max-height: 92vh; overflow-y: auto; background: var(--paper); border-radius: 18px 18px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+    @media (min-width: 600px) { .pay-back { align-items: center; } .pay { border-radius: 18px; } }
+    .pay h2 { margin: 0; font-size: 1.1rem; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .pay .lines { color: var(--muted); font-size: .85rem; }
+    .pay dl { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; margin: 0; font-variant-numeric: tabular-nums; }
+    .pay dd { margin: 0; text-align: right; }
+    .pay dt.big, .pay dd.big { font-size: 1.5rem; font-weight: 800; margin-top: 4px; }
+    .pay .methods { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .pay .methods button { padding: 12px 6px; font-weight: 700; }
+    .pay .methods button.on { background: var(--ink); color: var(--cream); border-color: var(--ink); }
+    .pay label { display: grid; gap: 4px; font-size: .85rem; color: var(--muted); }
+    .pay input { font-size: 1.1rem; }
+    .pay .quick { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pay .change { font-size: 1.1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .pay .change.short { color: var(--crimson); }
+    .pay .split { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .pay .go { padding: 14px; font-size: 1.05rem; }
+    .paid-by { display: inline-block; font-size: .72rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: #e6f2ec; color: var(--ok); margin-left: 4px; }
+    .paid-by.none { background: #f1e6e8; color: var(--muted); }
     /* Reports tab */
     .rp-range { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .rp-custom { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
@@ -404,6 +425,12 @@
         </details>
       </section>
       <section class="card">
+        <h2>How it was paid <span class="empty" id="rpPayNote"></span></h2>
+        <div class="kpis" id="rpPayKpis" style="margin-bottom:12px"></div>
+        <div class="hbars" id="rpPay"></div>
+        <p class="msg" id="rpPayMsg"></p>
+      </section>
+      <section class="card">
         <h2>Tables</h2>
         <div class="hbars" id="rpTables"></div>
       </section>
@@ -615,7 +642,7 @@
       card.append(el('div', { className: 'od__foot' }, el('span', { className: 'sum', textContent: `${rupees(o.total)} + GST` }),
         el('span', { className: 'btns' },
           el('button', { type: 'button', className: 'link', textContent: 'Cancel', onclick: () => setOrder(o, 'cancelled') }),
-          el('button', { type: 'button', className: 'primary', textContent: next[0], onclick: () => setOrder(o, next[1]) }))));
+          el('button', { type: 'button', className: 'primary', textContent: next[0], onclick: () => next[1] === 'paid' ? openPay([o]) : setOrder(o, next[1]) }))));
       return card;
     }
 
@@ -630,7 +657,12 @@
       $('orderTotals').replaceChildren(
         el('div', {}, el('b', { textContent: open.length }), 'open orders'),
         el('div', {}, el('b', { textContent: rupees(withGst(open.reduce((s, o) => s + o.total, 0))) }), 'still to pay, with GST'),
-        el('div', {}, el('b', { textContent: rupees(withGst(paid.reduce((s, o) => s + o.total, 0))) }), 'paid today, with GST'));
+        el('div', {}, el('b', { textContent: rupees(withGst(paid.reduce((s, o) => s + o.total, 0))) }), 'paid today, with GST'),
+        ...(() => {
+          const ins = { cash: 0, upi: 0, card: 0 };
+          (od.bills || []).filter((b) => b.day === od.date).forEach((b) => b.payments.forEach((p) => { ins[p.method] = (ins[p.method] || 0) + p.amount; }));
+          return Object.values(ins).some(Boolean) ? [el('div', {}, el('b', { textContent: rupees(ins.cash) }), `cash · UPI ${rupees(ins.upi)} · card ${rupees(ins.card)}`)] : [];
+        })());
 
       // one chip per table with an open bill
       const bills = new Map();
@@ -649,11 +681,7 @@
         $('bill').replaceChildren(el('b', { textContent: `${tableName(tableFilter)} bill: ${rupees(withGst(bills.get(tableFilter)))}` }),
           el('span', { textContent: `Items ${rupees(bills.get(tableFilter))} + GST ${od.gstPercent ?? 5}% ${rupees(gstOf(bills.get(tableFilter)))}` }),
           el('span', { className: 'empty', textContent: [...lines].map(([n, q]) => `${q}× ${n}`).join(', ') }),
-          el('button', { type: 'button', className: 'primary', textContent: 'Mark whole table paid', onclick: async () => {
-            if (!confirm(`Mark every open order for ${tableName(tableFilter)} as paid?`)) return;
-            for (const o of mine) await call('/order-status', { method: 'POST', body: JSON.stringify({ id: o.id, status: 'paid' }) });
-            tableFilter = ''; loadOrders();
-          } }));
+          el('button', { type: 'button', className: 'primary', textContent: 'Take payment for whole table', onclick: () => openPay(mine) }));
       }
 
       const shown = open.filter((o) => !tableFilter || o.table_no === tableFilter);
@@ -667,7 +695,7 @@
       const done = all.filter((o) => o.status === 'paid' || o.status === 'cancelled').reverse();
       $('doneList').replaceChildren(...(done.length ? done.map((o) => el('div', {},
         el('span', { textContent: `${tableName(o.table_no)} · ${o.code} · ${o.items.map((i) => i.qty + '× ' + i.name).join(', ')}` }),
-        el('span', {}, `${o.status === 'paid' ? rupees(withGst(o.total)) : 'cancelled'} `, el('button', { type: 'button', className: 'link', textContent: 'Reopen', onclick: () => setOrder(o, 'served') })))) : [el('p', { className: 'empty', textContent: 'None yet.' })]));
+        el('span', {}, `${o.status === 'paid' ? rupees(withGst(o.total)) : 'cancelled'} `, o.status === 'paid' ? paidBy(o) : '', ' ', el('button', { type: 'button', className: 'link', textContent: 'Reopen', onclick: () => reopen(o) })))) : [el('p', { className: 'empty', textContent: 'None yet.' })]));
       all.forEach((o) => seenOrders.add(o.id));
       firstOrders = false;
     }
@@ -677,6 +705,134 @@
       const { data } = await call('/order-status', { method: 'POST', body: JSON.stringify({ id: o.id, status }) });
       if (!data.ok) alert(data.message || 'That did not save. Try again.');
       loadOrders();
+    }
+
+
+    // ---- taking payment: cash, UPI, card or a split ----
+    const METHOD_NAME = { cash: 'Cash', upi: 'UPI', card: 'Card' };
+    const billOf = (o) => (od.bills || []).find((b) => b.id === o.bill_id);
+    function paidBy(o) {
+      const b = billOf(o);
+      if (!b) return el('span', { className: 'paid-by none', textContent: o.bill_id ? 'paid' : 'method not recorded' });
+      const text = b.payments.length === 1 ? METHOD_NAME[b.payments[0].method] : b.payments.map((p) => `${METHOD_NAME[p.method]} ${rupees(p.amount)}`).join(' + ');
+      const n = od.orders.filter((x) => x.bill_id === b.id).length;
+      return el('span', { className: 'paid-by', textContent: text + (n > 1 ? ` · bill ${b.code} for ${n} orders` : ''), title: `Bill ${b.code}: ${rupees(b.total)}` });
+    }
+    async function reopen(o) {
+      if (o.status === 'paid' && o.bill_id) {
+        const n = od.orders.filter((x) => x.bill_id === o.bill_id).length;
+        if (!confirm(n > 1 ? `This reopens the whole bill (${n} orders) and removes its payment. Go ahead?` : 'Reopen this order and remove its payment?')) return;
+      }
+      setOrder(o, 'served');
+    }
+
+    // Same sums as the server: items + GST, rounded to the nearest rupee
+    function billSums(list) {
+      const items = list.reduce((s, o) => s + o.total, 0);
+      const gst = Math.round(items * (od.gstPercent ?? 5)) / 100;
+      const exact = Math.round((items + gst) * 100) / 100;
+      const total = Math.round(exact);
+      return { items, gst, roundOff: Math.round((total - exact) * 100) / 100, total };
+    }
+
+    function openPay(list) {
+      const b = billSums(list);
+      const state = { method: '', given: '', split: { cash: '', upi: '', card: '' } };
+      const lines = new Map();
+      list.forEach((o) => o.items.forEach((i) => lines.set(i.name, (lines.get(i.name) || 0) + i.qty)));
+      const back = el('div', { className: 'pay-back' });
+      const sheet = el('div', { className: 'pay', role: 'dialog', ariaModal: 'true', ariaLabel: 'Take payment' });
+      back.append(sheet);
+      const close = () => { back.remove(); document.removeEventListener('keydown', onKey); };
+      const onKey = (e) => { if (e.key === 'Escape') close(); };
+      document.addEventListener('keydown', onKey);
+      back.onclick = (e) => { if (e.target === back) close(); };
+      const msg = el('p', { className: 'msg', role: 'status' });
+      const body = el('div', { style: 'display:grid;gap:12px' });
+      const go = el('button', { type: 'button', className: 'primary go', disabled: true });
+
+      function draw() {
+        const num = (v) => Math.round((parseFloat(v) || 0) * 100) / 100;
+        const kids = [];
+        if (state.method === 'cash') {
+          const given = el('input', { type: 'number', inputMode: 'decimal', min: '0', step: 'any', value: state.given, placeholder: String(b.total) });
+          const change = el('p', { className: 'change' });
+          const showChange = () => {
+            const g = num(state.given);
+            change.className = 'change' + (g && g < b.total ? ' short' : '');
+            change.textContent = !g ? 'Type what the guest handed over to see the change.' : g < b.total ? `${rupees(b.total - g)} short` : `Give back ${rupees(g - b.total)}`;
+          };
+          given.oninput = () => { state.given = given.value; showChange(); };
+          const notes = [...new Set([b.total, ...[100, 200, 500, 1000, 2000].map((n) => Math.ceil(b.total / n) * n)])].slice(0, 5);
+          kids.push(el('label', {}, 'Cash received (optional, to work out change)', given),
+            el('div', { className: 'quick' }, ...notes.map((n) => el('button', { type: 'button', textContent: rupees(n), onclick: () => { state.given = String(n); given.value = n; showChange(); } }))),
+            change);
+          showChange();
+          go.textContent = `Paid ${rupees(b.total)} in cash`;
+          go.disabled = false;
+        } else if (state.method === 'upi' || state.method === 'card') {
+          kids.push(el('p', { className: 'msg', textContent: state.method === 'upi' ? 'Check the UPI payment has come through on the phone or QR speaker before you confirm.' : 'Confirm once the card machine shows the payment approved.' }));
+          go.textContent = `Paid ${rupees(b.total)} by ${METHOD_NAME[state.method]}`;
+          go.disabled = false;
+        } else if (state.method === 'split') {
+          const left = el('p', { className: 'change' });
+          const sumUp = () => {
+            const paid = Object.values(state.split).reduce((t, v) => t + num(v), 0);
+            const rest = Math.round((b.total - paid) * 100) / 100;
+            left.className = 'change' + (rest < 0 ? ' short' : '');
+            left.textContent = rest === 0 ? 'Adds up to the bill.' : rest > 0 ? `${rupees(rest)} still to split` : `${rupees(-rest)} too much`;
+            go.disabled = rest !== 0 || Object.values(state.split).filter((v) => num(v) > 0).length < 1;
+          };
+          kids.push(el('div', { className: 'split' }, ...['cash', 'upi', 'card'].map((m) => {
+            const box = el('input', { type: 'number', inputMode: 'decimal', min: '0', step: 'any', value: state.split[m], placeholder: '0' });
+            box.oninput = () => { state.split[m] = box.value; sumUp(); };
+            // Once another box has an amount, tapping an empty box fills in what is still left (selected, so typing replaces it)
+            box.onfocus = () => {
+              const paid = Object.values(state.split).reduce((t, v) => t + num(v), 0);
+              if (box.value || !paid) return;
+              const rest = Math.round((b.total - paid) * 100) / 100;
+              if (rest > 0) { box.value = rest; state.split[m] = String(rest); sumUp(); box.select(); }
+            };
+            return el('label', {}, METHOD_NAME[m], box);
+          })), left);
+          go.textContent = `Paid ${rupees(b.total)}, split`;
+          sumUp();
+        } else {
+          go.textContent = 'Pick how they paid';
+          go.disabled = true;
+        }
+        body.replaceChildren(...kids);
+        methods.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.m === state.method));
+      }
+
+      const methods = el('div', { className: 'methods' }, ...[['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card'], ['split', 'Split']].map(([m, t]) =>
+        el('button', { type: 'button', textContent: t, onclick: () => { state.method = m; msg.textContent = ''; draw(); } }, )));
+      methods.querySelectorAll('button').forEach((x, i) => { x.dataset.m = ['cash', 'upi', 'card', 'split'][i]; });
+
+      go.onclick = async () => {
+        const payments = state.method === 'split'
+          ? Object.entries(state.split).filter(([, v]) => parseFloat(v) > 0).map(([method, amount]) => ({ method, amount }))
+          : [{ method: state.method, amount: b.total }];
+        go.disabled = true;
+        try {
+          const { data } = await call('/pay', { method: 'POST', body: JSON.stringify({ ids: list.map((o) => o.id), payments }) });
+          if (!data.ok) { msg.textContent = data.message || 'That did not save. Try again.'; msg.className = 'msg err'; go.disabled = false; return; }
+          close(); tableFilter = ''; loadOrders(); rpAt = 0;
+        } catch (e) { if (e.message !== 'pin') { msg.textContent = 'No connection. Try again.'; msg.className = 'msg err'; } go.disabled = false; }
+      };
+
+      sheet.append(
+        el('h2', {}, `${tableName(list[0].table_no)} · ${list.length === 1 ? list[0].code : list.length + ' orders'}`, el('button', { type: 'button', textContent: 'Close', onclick: close })),
+        el('div', { className: 'lines', textContent: [...lines].map(([n, q]) => `${q}× ${n}`).join(', ') }),
+        el('dl', {},
+          el('dt', { textContent: 'Items' }), el('dd', { textContent: rupees(b.items) }),
+          el('dt', { textContent: `GST ${od.gstPercent ?? 5}%` }), el('dd', { textContent: rupees(b.gst) }),
+          ...(b.roundOff ? [el('dt', { textContent: 'Round off' }), el('dd', { textContent: (b.roundOff > 0 ? '+' : '−') + rupees(Math.abs(b.roundOff)) })] : []),
+          el('dt', { className: 'big', textContent: 'To pay' }), el('dd', { className: 'big', textContent: rupees(b.total) })),
+        methods, body, msg, go);
+      document.body.append(back);
+      draw();
+      methods.querySelector('button').focus();
     }
 
     // ---- new order typed in by staff ----
@@ -1137,6 +1293,19 @@
         ...(b.upcoming ? [kpi('Not marked yet', String(b.upcoming), 'still confirmed, not arrived or no-show')] : []),
         kpi('Rating wall', r.reviews && r.reviews.n ? `${r.reviews.avg} ★` : '–', r.reviews ? `${r.reviews.n} ${r.reviews.n === 1 ? 'note' : 'notes'}` : ''),
       );
+
+      // how it was paid
+      const pm = r.payments, pmName = { cash: 'Cash', upi: 'UPI', card: 'Card' };
+      const cash = pm.methods.find((m) => m.method === 'cash');
+      $('rpPayNote').textContent = pm.bills ? `${pm.bills} ${pm.bills === 1 ? 'bill' : 'bills'}` : '';
+      $('rpPayKpis').replaceChildren(
+        kpi('Collected', rupees(pm.collected), 'cash + UPI + card, rounded bills'),
+        kpi('Cash in the drawer', rupees(cash.amount), cash.bills ? `from ${cash.bills} ${cash.bills === 1 ? 'bill' : 'bills'}` : ''),
+        kpi('Round off', (pm.roundOff >= 0 ? '+' : '−') + rupees(Math.abs(pm.roundOff)), 'bills rounded to the rupee'));
+      hbars($('rpPay'), pm.methods.filter((m) => m.amount), { name: (m) => pmName[m.method], value: (m) => m.amount,
+        text: (m) => `${rupees(m.amount)} <small>· ${pm.collected ? Math.round((m.amount / pm.collected) * 100) : 0}%</small>`, empty: 'No payments recorded in this range yet.' });
+      $('rpPayMsg').textContent = (pm.unrecordedOrders ? `${pm.unrecordedOrders} paid ${pm.unrecordedOrders === 1 ? 'order' : 'orders'} (${rupees(pm.unrecordedGross)}) had no payment method recorded, from before this was added. ` : '')
+        + 'Counted on the day the bill was paid.';
 
       renderCosts();
     }
