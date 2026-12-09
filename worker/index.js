@@ -5,6 +5,7 @@ import { json, fail, isDate, clean, newCode, readBody, overLimit } from './util.
 import * as orders from './orders.js';
 import * as reviews from './reviews.js';
 import * as inventory from './inventory.js';
+import * as reports from './reports.js';
 
 const ACTIVE = "status IN ('confirmed', 'arrived')";
 
@@ -225,6 +226,9 @@ export default {
           case 'POST /api/staff/inventory-delete': return await inventory.deleteItem(env, request);
           case 'GET /api/staff/stock-report': return await inventory.stockReport(env, url);
           case 'POST /api/staff/inventory-setup': return await inventory.setupFromMenu(env, request);
+          case 'GET /api/staff/report': return await reports.report(env, url);
+          case 'GET /api/staff/report-csv': return await reports.reportCsv(env, url);
+          case 'POST /api/staff/dish-cost': return await reports.setDishCost(env, request);
         }
       }
       if (url.pathname.startsWith('/api/')) return fail('not_found', 'Not found.', 404);

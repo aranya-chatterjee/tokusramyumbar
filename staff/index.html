@@ -58,7 +58,9 @@
     .msg { min-height: 1.4em; color: var(--muted); font-size: .9rem; margin: 8px 0 0; }
     .msg.err { color: var(--crimson); font-weight: 600; }
     .empty { color: var(--muted); }
-    .tabs { display: flex; gap: 4px; flex: 1 1 auto; align-items: center; }
+    .tabs { display: flex; gap: 4px; flex: 1 1 auto; align-items: center; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tabs button, .tabs img { flex: 0 0 auto; }
     .tabs img { width: 34px; height: 34px; border-radius: 50%; margin-right: 6px; }
     .tabs button { background: transparent; color: var(--cream); border-color: transparent; font-weight: 600; }
     .tabs button[aria-selected="true"] { background: var(--cream); color: var(--ink); }
@@ -163,6 +165,52 @@
     table.use tfoot td { font-weight: 700; border-bottom: 0; }
     #login { max-width: 360px; margin: 12vh auto; text-align: center; }
     #login form { display: grid; gap: 10px; }
+    /* Reports tab */
+    .rp-range { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .rp-custom { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
+    .rp-custom label { display: grid; gap: 2px; font-size: .75rem; color: var(--muted); }
+    .rp-export { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+    .kpi { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+    .kpi span { display: block; font-size: .78rem; color: var(--muted); }
+    .kpi b { display: block; font-size: 1.35rem; font-variant-numeric: tabular-nums; line-height: 1.25; }
+    .kpi small { font-size: .75rem; color: var(--muted); }
+    .kpi small.up { color: var(--ok); font-weight: 600; }
+    .kpi small.down { color: var(--crimson); font-weight: 600; }
+    .kpi.hero { grid-column: span 2; background: var(--ink); color: var(--cream); border-color: var(--ink); }
+    .kpi.hero span, .kpi.hero small { color: #cdbfc1; }
+    .kpi.hero b { font-size: 1.8rem; }
+    .kpi.hero small.up { color: #8fd8b1; } .kpi.hero small.down { color: #ffb3c2; }
+    .chart-read { min-height: 1.5em; font-size: .88rem; color: var(--muted); margin: 0 0 6px; font-variant-numeric: tabular-nums; }
+    .chart-read b { color: var(--ink); }
+    .cols { display: flex; align-items: flex-end; gap: 2px; height: 150px; border-bottom: 1px solid var(--line); }
+    .cols button { flex: 1 1 0; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; display: flex; align-items: flex-end; }
+    .cols button i { display: block; width: 100%; background: var(--crimson); opacity: .8; border-radius: 4px 4px 0 0; min-height: 0; }
+    .cols button.zero i { background: var(--line); min-height: 2px; opacity: 1; }
+    .cols button:hover i, .cols button.on i { opacity: 1; background: var(--ink); }
+    .cols-x { display: flex; gap: 2px; font-size: .7rem; color: var(--muted); margin-top: 4px; }
+    .cols-x span { flex: 1 1 0; min-width: 0; text-align: center; overflow: visible; white-space: nowrap; }
+    .hbars { display: grid; gap: 6px; }
+    .hbar { display: grid; grid-template-columns: minmax(6rem, 38%) minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: .88rem; }
+    .hbar .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hbar .tr { height: 10px; background: var(--cream); border-radius: 0 4px 4px 0; overflow: hidden; }
+    .hbar .tr i { display: block; height: 100%; background: var(--crimson); opacity: .8; border-radius: 0 4px 4px 0; }
+    .hbar .vl { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+    .hbar .vl small { color: var(--muted); }
+    .rp-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+    .rp-two h3 { margin: 0 0 8px; font-size: .85rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+    table.rp { width: 100%; border-collapse: collapse; font-size: .88rem; }
+    table.rp th, table.rp td { padding: 7px 6px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    table.rp th { font-size: .74rem; color: var(--muted); font-weight: 600; }
+    table.rp th:first-child, table.rp td:first-child { text-align: left; white-space: normal; }
+    table.rp td small { color: var(--muted); }
+    table.rp td.neg { color: var(--crimson); font-weight: 700; }
+    .costs h3 { margin: 14px 0 6px; font-size: .85rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+    .costs label { display: grid; grid-template-columns: minmax(0, 1fr) 6.5rem; gap: 8px; align-items: center; padding: 4px 0; font-size: .9rem; }
+    .costs label small { color: var(--muted); }
+    .costs input.saved { border-color: var(--ok); }
+    details.card > summary { cursor: pointer; font-weight: 700; }
+    @media (max-width: 560px) { .kpi.hero { grid-column: 1 / -1; } .cols { height: 120px; } }
     @media (max-width: 560px) { .bk { grid-template-columns: minmax(0, 1fr); } .bk .actions { justify-content: flex-start; } }
   </style>
 </head>
@@ -186,8 +234,9 @@
         <button type="button" role="tab" data-view="menu" aria-selected="false">Menu</button>
         <button type="button" role="tab" data-view="inventory" aria-selected="false">Inventory<span class="count" id="lowCount"></span></button>
         <button type="button" role="tab" data-view="reviews" aria-selected="false">Reviews<span class="count" id="pendingCount"></span></button>
+        <button type="button" role="tab" data-view="reports" aria-selected="false">Reports</button>
       </nav>
-      <div class="datebar">
+      <div class="datebar" id="datebar">
         <button type="button" id="prev" aria-label="Previous day">&lsaquo;</button>
         <input type="date" id="day">
         <button type="button" id="next" aria-label="Next day">&rsaquo;</button>
@@ -300,6 +349,75 @@
       </section>
     </main>
 
+    <main id="view-reports" hidden>
+      <section class="card">
+        <div class="topbar">
+          <div class="tables rp-range" id="rpRange" style="margin:0"></div>
+          <div class="rp-export">
+            <select id="rpCsvKind" aria-label="What to download">
+              <option value="orders">Every order</option>
+              <option value="days">Day by day</option>
+              <option value="dishes">Dish by dish</option>
+            </select>
+            <button type="button" id="rpCsv">Download CSV</button>
+          </div>
+        </div>
+        <div class="rp-custom" id="rpCustom" hidden>
+          <label>From<input type="date" id="rpFrom"></label>
+          <label>To<input type="date" id="rpTo"></label>
+          <button type="button" class="primary" id="rpGo">Show</button>
+        </div>
+        <p class="msg" id="rpMsg"></p>
+        <div class="kpis" id="rpKpis"></div>
+      </section>
+      <section class="card" id="rpDayCard">
+        <h2>Sales by day <span class="empty">with GST</span></h2>
+        <p class="chart-read" id="rpDayRead"></p>
+        <div id="rpDays"></div>
+      </section>
+      <section class="card">
+        <div class="rp-two">
+          <div>
+            <h2>Busy hours <span class="empty">orders placed</span></h2>
+            <p class="chart-read" id="rpHourRead"></p>
+            <div id="rpHours"></div>
+          </div>
+          <div id="rpWeekWrap">
+            <h2>Busiest days <span class="empty">average sales per open day</span></h2>
+            <p class="chart-read" id="rpWeekRead"></p>
+            <div id="rpWeek"></div>
+          </div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="rp-two">
+          <div><h3>Best sellers</h3><div class="hbars" id="rpTop"></div></div>
+          <div><h3>Slowest sellers</h3><div class="hbars" id="rpBottom"></div></div>
+        </div>
+        <div class="rp-two" style="margin-top:18px">
+          <div><h3>Sections</h3><div class="hbars" id="rpCats"></div></div>
+          <div><h3>Where orders came from</h3><div class="hbars" id="rpSources"></div></div>
+        </div>
+        <details style="margin-top:16px">
+          <summary>Every dish <span class="empty" id="rpDishNote"></span></summary>
+          <div class="use-wrap" id="rpDishTable"></div>
+        </details>
+      </section>
+      <section class="card">
+        <h2>Tables</h2>
+        <div class="hbars" id="rpTables"></div>
+      </section>
+      <section class="card">
+        <h2>Bookings and ratings</h2>
+        <div class="kpis" id="rpBookings"></div>
+      </section>
+      <details class="card" id="rpCostCard">
+        <summary>Dish costs <span class="empty">(optional, for profit)</span></summary>
+        <p class="msg">Type what one plate costs you to make. Dishes with a cost get profit and margin in the dish list. Leave a box empty for no cost. Saved as you leave each box.</p>
+        <input type="search" id="rpCostSearch" placeholder="Search dishes" aria-label="Search dishes" style="margin-top:4px">
+        <div class="costs" id="rpCosts"></div>
+      </details>
+    </main>
     <main id="view-reviews" hidden>
       <section class="card">
         <div class="totals" id="reviewTotals"></div>
@@ -433,7 +551,8 @@
       view = v;
       try { sessionStorage.setItem('tokusView', v); } catch {}
       document.querySelectorAll('.tabs [role="tab"]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.view === v)));
-      ['orders', 'bookings', 'menu', 'inventory', 'reviews'].forEach((n) => { $('view-' + n).hidden = n !== v; });
+      ['orders', 'bookings', 'menu', 'inventory', 'reviews', 'reports'].forEach((n) => { $('view-' + n).hidden = n !== v; });
+      $('datebar').hidden = v === 'reports'; // Reports has its own date range
       load();
     }
     document.querySelectorAll('.tabs [role="tab"]').forEach((t) => { t.onclick = () => show(t.dataset.view); });
@@ -444,6 +563,7 @@
       if (view === 'bookings') await loadBookings();
       if (view === 'reviews') await loadReviews();
       if (view === 'inventory') { await loadInventory(); await loadUsage(); }
+      if (view === 'reports') await loadReport();
     }
 
     // ---- orders ----
@@ -845,6 +965,216 @@
       $('invMsg').className = 'msg' + (data.ok ? '' : ' err');
       await loadInventory(); loadOrders();
     };
+
+    // ---- reports ----
+    // Live sales numbers for a date range. Reloads every 30 seconds while the tab is open.
+    const RANGES = [['today', 'Today'], ['yesterday', 'Yesterday'], ['7', '7 days'], ['30', '30 days'], ['month', 'This month'], ['custom', 'Custom']];
+    let rpRange = 'today', rp = null, rpAt = 0, rpLoading = false;
+    try { rpRange = sessionStorage.getItem('tokusRange') || 'today'; } catch {}
+    const rpPct = (now, before) => before ? Math.round(((now - before) / before) * 100) : null;
+    const prettyDay = (d, opts = { day: 'numeric', month: 'short' }) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-IN', { timeZone: 'UTC', ...opts });
+    const hourName = (h) => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`;
+
+    function rangeDates() {
+      const t = localToday();
+      if (rpRange === 'today') return [t, t];
+      if (rpRange === 'yesterday') return [shift(t, -1), shift(t, -1)];
+      if (rpRange === '7') return [shift(t, -6), t];
+      if (rpRange === '30') return [shift(t, -29), t];
+      if (rpRange === 'month') return [t.slice(0, 8) + '01', t];
+      return [$('rpFrom').value || t, $('rpTo').value || t];
+    }
+
+    function renderRange() {
+      $('rpRange').replaceChildren(...RANGES.map(([k, label]) => el('button', { type: 'button', className: rpRange === k ? 'on' : '', textContent: label, onclick: () => {
+        rpRange = k; try { sessionStorage.setItem('tokusRange', k); } catch {}
+        if (k === 'custom' && !$('rpFrom').value) { $('rpTo').value = localToday(); $('rpFrom').value = shift(localToday(), -6); }
+        renderRange(); loadReport(true);
+      } })));
+      $('rpCustom').hidden = rpRange !== 'custom';
+    }
+    $('rpGo').onclick = () => loadReport(true);
+
+    async function loadReport(force = false) {
+      if (rpLoading || (!force && Date.now() - rpAt < 30000)) return;
+      const [from, to] = rangeDates();
+      if (from > to) { $('rpMsg').textContent = 'The start date is after the end date.'; $('rpMsg').className = 'msg err'; return; }
+      rpLoading = true;
+      try {
+        const { data } = await call(`/report?from=${from}&to=${to}`);
+        if (!data.ok) { $('rpMsg').textContent = data.message || 'The report did not load.'; $('rpMsg').className = 'msg err'; return; }
+        rp = data; rpAt = Date.now();
+        renderReport();
+      } catch (e) { if (e.message !== 'pin') { $('rpMsg').textContent = 'Offline, retrying.'; $('rpMsg').className = 'msg err'; } }
+      finally { rpLoading = false; }
+    }
+
+    // Columns chart: one bar per entry, tap or hover a bar to read it in the line above
+    function columns(box, readout, rows, { label, tip, value, every = 1, defaultText }) {
+      const max = Math.max(...rows.map(value), 0);
+      const bars = rows.map((r) => {
+        const v = value(r);
+        const b = el('button', { type: 'button', className: v ? '' : 'zero', ariaLabel: tip(r).replace(/<[^>]+>/g, '') }, el('i', { style: `height:${max ? Math.max(2, (v / max) * 100) : 0}%` }));
+        const showIt = () => { bars.forEach((x) => x.classList.remove('on')); b.classList.add('on'); readout.innerHTML = tip(r); };
+        b.onmouseenter = showIt; b.onfocus = showIt; b.onclick = showIt;
+        return b;
+      });
+      const reset = () => { bars.forEach((x) => x.classList.remove('on')); readout.innerHTML = defaultText; };
+      const wrap = el('div', { className: 'cols' }, ...bars);
+      wrap.onmouseleave = reset;
+      box.replaceChildren(wrap, el('div', { className: 'cols-x' }, ...rows.map((r, i) => el('span', { textContent: i % every === 0 ? label(r) : '' }))));
+      reset();
+    }
+
+    // Horizontal bars: name, bar, value
+    function hbars(box, rows, { name, value, text, empty = 'Nothing yet.', scale }) {
+      if (!rows.length) { box.replaceChildren(el('p', { className: 'empty', textContent: empty })); return; }
+      const max = scale ?? Math.max(...rows.map(value), 0);
+      box.replaceChildren(...rows.map((r) => el('div', { className: 'hbar' },
+        el('span', { className: 'nm', textContent: name(r), title: name(r) }),
+        el('span', { className: 'tr' }, el('i', { style: `width:${max ? (value(r) / max) * 100 : 0}%` })),
+        el('span', { className: 'vl', innerHTML: text(r) }))));
+    }
+
+    const kpi = (label, value, note = '', cls = '', noteCls = '') => el('div', { className: 'kpi ' + cls }, el('span', { textContent: label }), el('b', { textContent: value }), note ? el('small', { className: noteCls, textContent: note }) : '');
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+    function renderReport() {
+      const r = rp, s = r.summary, gst = r.gstPercent;
+      const span = r.from === r.to ? prettyDay(r.from, { weekday: 'short', day: 'numeric', month: 'short' }) : `${prettyDay(r.from)} to ${prettyDay(r.to)}`;
+      $('rpMsg').className = 'msg';
+      $('rpMsg').textContent = `${span} · paid orders only · updated ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+
+      const change = rpPct(s.sales, s.prevSales);
+      const before = r.days === 1 ? 'the day before' : `the ${r.days} days before`;
+      const chNote = change == null ? (s.prevSales === 0 && s.sales ? `nothing in ${before}` : '') : `${change >= 0 ? '▲' : '▼'} ${Math.abs(change)}% vs ${before}`;
+      $('rpKpis').replaceChildren(
+        kpi('Total sales, with GST', rupees(s.gross), chNote, 'hero', change == null ? '' : change >= 0 ? 'up' : 'down'),
+        kpi('Sales before GST', rupees(s.sales)),
+        kpi(`GST collected (${gst}%)`, rupees(s.gst)),
+        kpi('Paid orders', s.orders.toLocaleString('en-IN'), `${s.items} dishes sold`),
+        kpi('Average bill', rupees(s.avgBill), 'with GST'),
+        kpi('Cancelled', String(s.cancelled), s.cancelled ? `${rupees(s.cancelledValue)} not billed` : ''),
+        ...(s.open ? [kpi('Still open', String(s.open), `${rupees(s.openValue)} before GST, not paid yet`)] : []),
+        ...(s.profit != null ? [kpi('Profit on costed dishes', rupees(s.profit), `${s.margin}% margin · covers ${s.profitCovers}% of sales`)] : []),
+      );
+
+      // sales by day: only worth a chart for more than one day
+      $('rpDayCard').hidden = r.days < 2;
+      if (r.days > 1) {
+        const every = Math.ceil(r.byDay.length / 7);
+        columns($('rpDays'), $('rpDayRead'), r.byDay, {
+          value: (d) => d.gross,
+          label: (d) => (r.days > 7 ? String(+d.day.slice(8)) : prettyDay(d.day, { weekday: 'short' })),
+          tip: (d) => `<b>${prettyDay(d.day, { weekday: 'short', day: 'numeric', month: 'short' })}</b> · ${rupees(d.gross)} · ${d.orders} ${d.orders === 1 ? 'order' : 'orders'}${d.cancelled ? ` · ${d.cancelled} cancelled` : ''}`,
+          every,
+          defaultText: (() => { const best = r.byDay.reduce((a, b) => (b.gross > a.gross ? b : a), r.byDay[0]); return best.gross ? `Best day: <b>${prettyDay(best.day, { weekday: 'short', day: 'numeric', month: 'short' })}</b>, ${rupees(best.gross)}. Tap a bar for that day.` : 'No paid orders in this range yet.'; })(),
+        });
+      }
+
+      // busy hours: opening hours plus any hour that had orders
+      const used = r.byHour.filter((h) => h.orders).map((h) => h.hour);
+      const lo = Math.min(12, ...used), hi = Math.max(22, ...used);
+      const hours = r.byHour.slice(lo, hi + 1);
+      const peak = hours.reduce((a, b) => (b.orders > a.orders ? b : a), hours[0]);
+      columns($('rpHours'), $('rpHourRead'), hours, {
+        value: (h) => h.orders,
+        label: (h) => String(h.hour % 12 || 12),
+        tip: (h) => `<b>${hourName(h.hour)} to ${hourName((h.hour + 1) % 24)}</b> · ${h.orders} ${h.orders === 1 ? 'order' : 'orders'} · ${rupees(h.sales)} before GST`,
+        every: hours.length > 14 ? 2 : 1,
+        defaultText: peak.orders ? `Peak: <b>${hourName(peak.hour)} to ${hourName((peak.hour + 1) % 24)}</b>, ${peak.orders} orders. Tap a bar.` : 'No paid orders yet.',
+      });
+
+      $('rpWeekWrap').hidden = r.days < 7;
+      if (r.days >= 7) {
+        const wk = [1, 2, 3, 4, 5, 6, 0].map((i) => r.byWeekday[i]); // Monday first
+        const top = wk.reduce((a, b) => (b.avgSales > a.avgSales ? b : a), wk[0]);
+        columns($('rpWeek'), $('rpWeekRead'), wk, {
+          value: (w) => w.avgSales,
+          label: (w) => w.name,
+          tip: (w) => `<b>${w.name}</b> · ${rupees(w.avgSales)} average before GST · ${w.orders} orders over ${w.days} ${w.days === 1 ? 'day' : 'days'}`,
+          defaultText: top.avgSales ? `Busiest: <b>${top.name}</b>, ${rupees(top.avgSales)} on an average ${top.name}. Tap a bar.` : 'No paid orders yet.',
+        });
+      }
+
+      // dishes
+      const sold = r.dishes.filter((d) => d.qty > 0);
+      const dishText = (d) => `${d.qty} <small>· ${rupees(d.sales)}</small>`;
+      hbars($('rpTop'), sold.slice(0, 5), { name: (d) => d.name, value: (d) => d.qty, text: dishText, empty: 'No dishes sold yet.' });
+      const slow = [...r.dishes].filter((d) => d.catName !== 'Off the menu').sort((a, b) => a.qty - b.qty || a.sales - b.sales).slice(0, 5);
+      hbars($('rpBottom'), slow, { name: (d) => d.name, value: (d) => d.qty, text: (d) => d.qty ? dishText(d) : '0 <small>· none sold</small>', scale: sold.length ? sold[0].qty : 0 }); // same scale as best sellers
+      const cats = r.byCategory.filter((c) => c.qty);
+      hbars($('rpCats'), cats, { name: (c) => c.name, value: (c) => c.sales, text: (c) => `${rupees(c.sales)} <small>· ${c.qty}</small>` });
+      const srcName = { qr: 'QR at the table', staff: 'Entered by staff', 'dine-in': 'Dine-in', takeaway: 'Takeaway' };
+      const part = (o) => (s.orders ? ` · ${Math.round((o.orders / s.orders) * 100)}%` : '');
+      hbars($('rpSources'), [...r.byService.map((x) => ({ k: x.service, ...x })), ...r.bySource.map((x) => ({ k: x.source, ...x }))], {
+        name: (x) => srcName[x.k] || x.k, value: (x) => x.orders, text: (x) => `${x.orders} <small>${rupees(x.sales)}${part(x)}</small>`,
+      });
+
+      const costed = r.dishes.some((d) => d.cost != null);
+      $('rpDishNote').textContent = `(${r.dishes.length})`;
+      $('rpDishTable').replaceChildren(el('table', { className: 'rp' },
+        el('thead', {}, el('tr', {}, ...['Dish', 'Sold', 'Sales', ...(costed ? ['Cost', 'Profit', 'Margin'] : [])].map((h) => el('th', { textContent: h })))),
+        el('tbody', {}, ...r.dishes.map((d) => el('tr', {},
+          el('td', { innerHTML: `${esc(d.name)} <small>${esc(d.catName)}</small>` }),
+          el('td', { textContent: d.qty }),
+          el('td', { textContent: rupees(d.sales) }),
+          ...(costed ? [
+            el('td', { textContent: d.cost == null ? '' : rupees(d.cost) }),
+            el('td', { textContent: d.profit == null ? '' : rupees(d.profit), className: d.profit < 0 ? 'neg' : '' }),
+            el('td', { textContent: d.margin == null ? '' : d.margin + '%', className: d.margin < 0 ? 'neg' : '' }),
+          ] : []))))));
+
+      const tables = [...r.byTable].sort((a, b) => b.sales - a.sales);
+      hbars($('rpTables'), tables, { name: (t) => tableName(t.table), value: (t) => t.sales, text: (t) => `${rupees(t.sales)} <small>· ${t.orders} ${t.orders === 1 ? 'order' : 'orders'}</small>`, empty: 'No paid orders yet.' });
+
+      const b = r.bookings;
+      $('rpBookings').replaceChildren(
+        kpi('Bookings', String(b.total), `${b.guests} guests booked`),
+        kpi('Arrived', String(b.arrived), `${b.arrivedGuests} guests`),
+        kpi('No-shows', String(b.noShow), b.noShowRate == null ? '' : `${b.noShowRate}% of bookings that were due`),
+        kpi('Cancelled bookings', String(b.cancelled)),
+        ...(b.upcoming ? [kpi('Not marked yet', String(b.upcoming), 'still confirmed, not arrived or no-show')] : []),
+        kpi('Rating wall', r.reviews && r.reviews.n ? `${r.reviews.avg} ★` : '–', r.reviews ? `${r.reviews.n} ${r.reviews.n === 1 ? 'note' : 'notes'}` : ''),
+      );
+
+      renderCosts();
+    }
+
+    let costSearch = '';
+    function renderCosts() {
+      if ($('rpCosts').contains(document.activeElement)) return; // don't redraw under someone typing
+      const q = costSearch.toLowerCase();
+      const list = rp.dishes.filter((d) => d.catName !== 'Off the menu' && (!q || d.name.toLowerCase().includes(q)));
+      const secs = [...new Set(list.map((d) => d.catName))];
+      $('rpCosts').replaceChildren(...secs.flatMap((sec) => [el('h3', { textContent: sec }), ...list.filter((d) => d.catName === sec).map((d) => {
+        const box = el('input', { type: 'number', min: '0', step: 'any', inputMode: 'decimal', placeholder: '₹ cost', value: d.cost ?? '', ariaLabel: `Cost of one ${d.name}` });
+        box.onchange = async () => {
+          const { data } = await call('/dish-cost', { method: 'POST', body: JSON.stringify({ id: d.id, cost: box.value.trim() }) });
+          if (!data.ok) { alert(data.message || 'That did not save.'); return; }
+          box.classList.add('saved'); d.cost = data.cost;
+          box.blur(); loadReport(true);
+        };
+        return el('label', {}, el('span', {}, d.name + ' ', el('small', { textContent: d.price != null ? `sells at ${rupees(d.price)}` : '' })), box);
+      })]));
+    }
+    $('rpCostSearch').addEventListener('input', (e) => { costSearch = e.target.value.trim(); if (rp) renderCosts(); });
+
+    // CSV for the accountant. The download goes through fetch because it needs the staff PIN.
+    $('rpCsv').onclick = async () => {
+      const [from, to] = rangeDates(), kind = $('rpCsvKind').value;
+      $('rpCsv').disabled = true;
+      try {
+        const res = await fetch(`${API}/report-csv?kind=${kind}&from=${from}&to=${to}`, { headers: { authorization: 'Bearer ' + pin } });
+        if (res.status === 401) return logout('That PIN did not work.');
+        if (!res.ok) { const d = await res.json().catch(() => ({})); alert(d.message || 'The download did not work.'); return; }
+        const url = URL.createObjectURL(await res.blob());
+        const a = el('a', { href: url, download: `tokus-${kind}-${from}-to-${to}.csv` });
+        document.body.append(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+      } finally { $('rpCsv').disabled = false; }
+    };
+    renderRange();
 
     // sold-out switches
     function renderMenuList() {

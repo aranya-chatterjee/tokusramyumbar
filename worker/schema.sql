@@ -94,3 +94,8 @@ CREATE TABLE IF NOT EXISTS stock_moves (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS stock_moves_by_day ON stock_moves (day, inv_id);
+-- Optional cost price per dish, for the profit columns on the staff Reports tab. The worker also creates this itself.
+CREATE TABLE IF NOT EXISTS dish_cost (
+  item_id TEXT PRIMARY KEY,                 -- dish id (menu.js id or stock-<id>)
+  cost REAL NOT NULL                        -- rupees to make one plate
+);
