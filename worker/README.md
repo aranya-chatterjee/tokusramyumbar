@@ -29,6 +29,22 @@ Rules (hours, seats per slot, biggest group, how far ahead, number of tables) li
 - When an item is at or below its warning level, every staff tab shows "hey! we running out of [item]". The default level is `lowStockAt` in `worker/config.js` (5); each item can set its own on the Inventory tab.
 - Stock counts are never shown to guests, only sold out or not.
 
+## Taking payment
+
+- On the Orders tab, Paid (on a served order) and "Take payment for whole table" open a payment sheet: Cash, UPI, Card or Split. Cash works out the change to give back. Split takes amounts per method and only confirms once they add up to the bill.
+- A bill is items + GST, rounded to the nearest rupee. One bill can cover all of a table's open orders. Each bill gets a code (BL-...).
+- Paid orders show how they were paid. Reopening a paid order reopens its whole bill and drops that payment.
+- The worker makes the `bills` and `bill_payments` tables and the `orders.bill_id` column itself. Orders marked paid before this show "method not recorded".
+
+## Reports
+
+- The Reports tab on `/staff/` shows sales for Today, Yesterday, 7 days, 30 days, this month or any custom range (Gwalior days): sales before GST, GST, total with GST, paid orders, average bill, and the change against the same length of time just before.
+- Sales count paid orders only. Cancelled orders and orders not yet paid are shown separately.
+- Charts: sales per day, busy hours (by the time an order was placed), busiest weekdays (average per open day). Lists: dishes best to worst (dishes that sold nothing are at the bottom), sections, tables vs takeaway, QR vs staff-entered, bookings with arrived / no-show, and the rating wall average.
+- How it was paid: cash, UPI and card totals and the cash that should be in the drawer, counted on the day each bill was paid.
+- Download CSV gives the accountant one row per order (with GST), one row per day, or one row per dish.
+- Profit is optional: type a cost per plate for a dish under "Dish costs" and the dish list shows profit and margin for it. Dishes without a cost show no profit. Costs are today's values, applied to the whole range. The worker makes the `dish_cost` table itself.
+
 After pulling these changes into a site that is already live, run the database setup once more (it only adds the new tables) and deploy:
 
 ```

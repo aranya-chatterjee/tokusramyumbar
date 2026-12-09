@@ -94,3 +94,23 @@ CREATE TABLE IF NOT EXISTS stock_moves (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS stock_moves_by_day ON stock_moves (day, inv_id);
+-- Optional cost price per dish, for the profit columns on the staff Reports tab. The worker also creates this itself.
+CREATE TABLE IF NOT EXISTS dish_cost (
+  item_id TEXT PRIMARY KEY,                 -- dish id (menu.js id or stock-<id>)
+  cost REAL NOT NULL                        -- rupees to make one plate
+);
+-- Bills and how they were paid (cash / upi / card). The worker also creates these, and adds orders.bill_id, itself.
+CREATE TABLE IF NOT EXISTS bills (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  code TEXT NOT NULL UNIQUE,
+  day TEXT NOT NULL,                        -- YYYY-MM-DD the bill was paid, Gwalior time
+  table_no TEXT NOT NULL,
+  items REAL NOT NULL, gst REAL NOT NULL,
+  round_off REAL NOT NULL DEFAULT 0,        -- total is rounded to the nearest rupee
+  total REAL NOT NULL,
+  status TEXT NOT NULL DEFAULT 'paid',      -- paid | void (reopened)
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS bills_by_day ON bills (day, status);
+CREATE TABLE IF NOT EXISTS bill_payments (bill_id INTEGER NOT NULL, method TEXT NOT NULL, amount REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS bill_payments_by_bill ON bill_payments (bill_id);

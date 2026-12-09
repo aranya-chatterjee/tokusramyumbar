@@ -5,6 +5,8 @@ import { json, fail, isDate, clean, newCode, readBody, overLimit } from './util.
 import * as orders from './orders.js';
 import * as reviews from './reviews.js';
 import * as inventory from './inventory.js';
+import * as reports from './reports.js';
+import * as payments from './payments.js';
 
 const ACTIVE = "status IN ('confirmed', 'arrived')";
 
@@ -215,6 +217,7 @@ export default {
           // A guest who can't scan the QR tells staff their order, and staff type it in here
           case 'POST /api/staff/order': return (await orders.placeOrder(env, request, { staff: true })).response;
           case 'POST /api/staff/order-status': return await orders.setOrderStatus(env, request);
+          case 'POST /api/staff/pay': return await payments.pay(env, request);
           case 'POST /api/staff/sold-out': return await orders.setSoldOut(env, request);
           case 'GET /api/staff/table-links': return await orders.tableLinks(env);
           case 'GET /api/staff/reviews': return await reviews.staffReviews(env, url);
@@ -225,6 +228,9 @@ export default {
           case 'POST /api/staff/inventory-delete': return await inventory.deleteItem(env, request);
           case 'GET /api/staff/stock-report': return await inventory.stockReport(env, url);
           case 'POST /api/staff/inventory-setup': return await inventory.setupFromMenu(env, request);
+          case 'GET /api/staff/report': return await reports.report(env, url);
+          case 'GET /api/staff/report-csv': return await reports.reportCsv(env, url);
+          case 'POST /api/staff/dish-cost': return await reports.setDishCost(env, request);
         }
       }
       if (url.pathname.startsWith('/api/')) return fail('not_found', 'Not found.', 404);

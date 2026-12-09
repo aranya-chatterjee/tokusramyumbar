@@ -1,6 +1,7 @@
 // Table ordering: guests order from /order/?table=N, staff follow orders on /staff/
 import { CONFIG, nowLocal } from './config.js';
 import { json, fail, isDate, clean, newCode, readBody } from './util.js';
+import { ensurePay, billsForDay, reopenBill } from './payments.js';
 import { loadStock, stockOutIds, stockProblem, needsFor, orderStockStatements, statusStockStatements, lowStock, ENOUGH_STOCK, stockReady, fullMenu } from './inventory.js';
 
 const STATUSES = ['new', 'preparing', 'served', 'paid', 'cancelled'];
@@ -204,8 +205,9 @@ export async function orderStatus(env, url) {
 export async function staffOrders(env, url) {
   const day = url.searchParams.get('date') || nowLocal().date;
   if (!isDate(day)) return fail('date', 'Pick a valid date.');
+  await ensurePay(env);
   const { results } = await env.DB.prepare(
-    'SELECT id, code, table_no, name, note, source, status, total, created_at, updated_at FROM orders WHERE day = ? ORDER BY id'
+    'SELECT id, code, table_no, name, note, source, status, total, bill_id, created_at, updated_at FROM orders WHERE day = ? ORDER BY id'
   ).bind(day).all();
   const items = await itemsFor(env, results.map((r) => r.id));
   const { off, stock, out, menu } = await unavailable(env);
@@ -213,6 +215,7 @@ export async function staffOrders(env, url) {
     ok: true,
     date: day,
     orders: results.map((r) => ({ ...r, items: items[r.id] || [] })),
+    bills: await billsForDay(env, day), // bills paid today, with cash / UPI / card
     menu: menu.items.map((m) => ({ id: m.id, cat: m.cat, name: m.name, price: m.price, fromStock: !!m.fromStock, soldOut: off.has(m.id), stockOut: out.has(m.id) })),
     lowStock: lowStock(stock),
     categories: menu.categories,
@@ -225,6 +228,11 @@ export async function setOrderStatus(env, request) {
   const body = await readBody(request);
   if (!body || !STATUSES.includes(body.status)) return fail('status', 'Unknown status.');
   if (!Number.isInteger(+body.id)) return fail('missing', 'No such order.', 404);
+  // Reopening a paid order that was paid through a bill reopens that whole bill (and drops its payment)
+  if (body.status === 'served') {
+    const undone = await reopenBill(env, +body.id);
+    if (undone) return undone;
+  }
   const from = Object.keys(NEXT).filter((s) => NEXT[s].includes(body.status));
   const update = env.DB.prepare(
     `UPDATE orders SET status = ?, updated_at = datetime('now') WHERE id = ? AND status IN (${from.map(() => '?').join(',')})`
